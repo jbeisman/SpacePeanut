@@ -60,9 +60,34 @@ void renderUI(AppState* app) {
       }
       ImGui::EndDisabled();
 
+      const std::size_t budget = memory_budget_bytes();
+      const int max_count = max_particle_count(budget, app->ngrid, app->init_method);
       if (app->init_method == InitMethod::Zeldovich) {
-        ImGui::InputInt("Number of particles", &app->nbods_lattice);
+        const float button_size = ImGui::GetFrameHeight();
+        const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+        ImGui::PushID("lattice_particles");
+        ImGui::SetNextItemWidth(std::max(1.0f, ImGui::CalcItemWidth() - 2.0f * (button_size + spacing)));
+        ImGui::InputInt("##count", &app->nbods_lattice, 0, 0);
+        ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+        ImGui::SameLine(0.0f, spacing);
+        if (ImGui::Button("-", ImVec2(button_size, button_size))) {
+          app->nbods_lattice = adjacent_lattice_count(app->nbods_lattice, -1);
+        }
+        ImGui::SameLine(0.0f, spacing);
+        const int larger = adjacent_lattice_count(app->nbods_lattice, 1);
+        ImGui::BeginDisabled(max_count > 0 && larger > max_count);
+        if (ImGui::Button("+", ImVec2(button_size, button_size))) {
+          app->nbods_lattice = larger;
+        }
+        ImGui::EndDisabled();
+        ImGui::PopItemFlag();
+        ImGui::SameLine(0.0f, spacing);
+        ImGui::TextUnformatted("Number of particles");
+        ImGui::PopID();
         if (app->nbods_lattice < 1) app->nbods_lattice = 2097152;
+        if (max_count > 0 && particle_count(app->nbods_lattice, InitMethod::Zeldovich) > max_count) {
+          app->nbods_lattice = max_count;
+        }
         const int lattice_count = particle_count(app->nbods_lattice, InitMethod::Zeldovich);
         if (lattice_count != app->nbods_lattice) {
           ImGui::TextDisabled("Rounds to %d", lattice_count);
@@ -70,10 +95,28 @@ void renderUI(AppState* app) {
       } else {
         ImGui::InputInt("Number of particles", &app->nbods);
         if (app->nbods < 1) app->nbods = 2097152;
+        if (max_count > 0 && app->nbods > max_count) {
+          app->nbods = max_count;
+        }
+      }
+      const int chosen = app->init_method == InitMethod::Zeldovich
+          ? particle_count(app->nbods_lattice, InitMethod::Zeldovich)
+          : app->nbods;
+      if (max_count > 0 && chosen == max_count) {
+        ImGui::TextDisabled("At the memory limit for this grid");
       }
 
       if (ImGui::Combo("Grid resolution", &app->ngrid_selector, ngrid_items.data(), static_cast<int>(ngrid_items.size()))) {
         app->ngrid = fft_util::GRID_SIZES[app->ngrid_selector];
+      }
+
+      if (const std::size_t ram = system_ram_bytes(); ram > 0) {
+        constexpr double GB = 1024.0 * 1024.0 * 1024.0;
+        const std::size_t needed = estimate_init_bytes(chosen, app->ngrid);
+        const ImVec4 color = needed > budget ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f)
+                                             : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+        ImGui::TextColored(color, "Memory: ~%.1f GB of %.1f GB allowed (%.0f GB RAM)",
+                           needed / GB, budget / GB, ram / GB);
       }
 
       ImGui::InputFloat("Grid length", &app->gmax);

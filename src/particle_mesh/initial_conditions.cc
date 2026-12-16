@@ -255,6 +255,45 @@ int particle_count(int requested, InitMethod method) {
   return n * n * n;
 }
 
+int adjacent_lattice_count(int requested, int direction) {
+  const int current = lattice_side(static_cast<std::size_t>(std::max(requested, 1)));
+  int side = current;
+  do {
+    side += direction < 0 ? -1 : 1;
+  } while (side > 2 && !fft_friendly(side));
+  if (side < 2) return current * current * current;
+  if (static_cast<double>(side) * side * side > std::numeric_limits<int>::max()) {
+    return current * current * current;
+  }
+  return side * side * side;
+}
+
+std::size_t estimate_init_bytes(int particles, int ngrid) {
+  constexpr std::size_t BYTES_PER_PARTICLE = 3 * 12 + 3 * 12 + 4 + 8 + 2 * 8;
+  constexpr std::size_t BYTES_PER_CELL = 12 + 4 + 4 + 4 + 4 + 4 + 4;
+  const std::size_t p = static_cast<std::size_t>(std::max(particles, 0));
+  const std::size_t ng = static_cast<std::size_t>(std::max(ngrid, 0));
+  const std::size_t complex_cells = ng * ng * (ng / 2 + 1);
+  return p * BYTES_PER_PARTICLE + ng * ng * ng * BYTES_PER_CELL +
+         complex_cells * 2 * sizeof(float);
+}
+
+int max_particle_count(std::size_t budget_bytes, int ngrid, InitMethod method) {
+  const std::size_t grid_bytes = estimate_init_bytes(0, ngrid);
+  if (budget_bytes <= grid_bytes) return 0;
+  const std::size_t per_particle = estimate_init_bytes(1, 0);
+  const int limit = static_cast<int>(std::min<std::size_t>(
+      (budget_bytes - grid_bytes) / per_particle,
+      std::numeric_limits<int>::max()));
+  if (method != InitMethod::Zeldovich) return limit;
+  const auto cube = [](int s) { return static_cast<long long>(s) * s * s; };
+  int side = static_cast<int>(std::cbrt(static_cast<double>(limit)));
+  while (cube(side + 1) <= limit) ++side;
+  while (side > 0 && cube(side) > limit) --side;
+  while (side > 2 && !fft_friendly(side)) --side;
+  return side >= 2 ? side * side * side : 0;
+}
+
 void initialize_particles(std::vector<std::array<float, 3>> &pPos,
                           std::vector<std::array<float, 3>> &pVel,
                           const float box_length, const float a,

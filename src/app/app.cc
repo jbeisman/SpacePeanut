@@ -58,12 +58,12 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 
   app->window_ptr = SDL_CreateWindow("SpacePeanut", 1280,
                                      800, window_flags);
-  app->context_ptr = SDL_GL_CreateContext(app->window_ptr);
-
   if (app->window_ptr == nullptr) {
     SDL_Log("Error: SDL_CreateWindow(): %s\n", SDL_GetError());
     return SDL_APP_FAILURE;
   }
+
+  app->context_ptr = SDL_GL_CreateContext(app->window_ptr);
 
   if (app->context_ptr == nullptr) {
     SDL_Log("Error: SDL_GL_CreateContext(): %s\n", SDL_GetError());
@@ -125,7 +125,8 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *ev) {
 
   // Quit if escape key pressed, window is closed, or termination signal is
   // received
-  if ((ev->type == SDL_EVENT_KEY_DOWN && ev->key.key == SDLK_ESCAPE) ||
+  if ((ev->type == SDL_EVENT_KEY_DOWN && ev->key.key == SDLK_ESCAPE &&
+       !ImGui::GetIO().WantCaptureKeyboard) ||
       (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
        ev->window.windowID == SDL_GetWindowID(app->window_ptr)) ||
       (ev->type == SDL_EVENT_QUIT)) {

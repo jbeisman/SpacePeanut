@@ -6,7 +6,10 @@
 #include <chrono>
 #include <bit>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <exception>
+#include <limits>
 #include <new>
 #include <stdexcept>
 #include <utility>
@@ -32,6 +35,13 @@ std::filesystem::path app_dir() {
 std::filesystem::path in_dir(const std::filesystem::path &dir,
                              const std::filesystem::path &name) {
   return dir.empty() ? std::filesystem::path() : dir / name;
+}
+
+std::string gigabytes(std::size_t bytes) {
+  char text[32];
+  std::snprintf(text, sizeof(text), "%.1f GB",
+                static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
+  return text;
 }
 
 bool file_exists(const std::filesystem::path &path) {
@@ -105,6 +115,19 @@ template <typename F> void parallel_blocks(std::size_t count, F &&fn) {
 }
 }
 
+std::size_t system_ram_bytes() {
+  static const std::size_t bytes = [] {
+    const int mb = SDL_GetSystemRAM();
+    return mb > 0 ? static_cast<std::size_t>(mb) << 20 : std::size_t{0};
+  }();
+  return bytes;
+}
+
+std::size_t memory_budget_bytes() {
+  const std::size_t ram = system_ram_bytes();
+  return ram > 0 ? ram / 4 * 3 : std::numeric_limits<std::size_t>::max();
+}
+
 SimulationWorker::SimulationWorker()
     : wisdom_file(in_dir(user_data_dir(), fft_util::wisdom_file_name())),
       bundled_wisdom_file(in_dir(app_dir(), fft_util::wisdom_file_name())) {
@@ -157,11 +180,18 @@ void SimulationWorker::measure_fft_wisdom() {
 }
 
 SimulationWorker::~SimulationWorker() {
+  bool busy = false;
   {
     std::lock_guard lock(this->mutex);
     this->stop = true;
+    busy = this->initializing;
   }
   this->cv.notify_all();
+  if (busy) {
+    SDL_Log("Quitting during simulation setup; not waiting for it to finish.");
+    std::fflush(nullptr);
+    std::_Exit(EXIT_SUCCESS);
+  }
   this->thread.join();
 }
 
@@ -325,10 +355,19 @@ void SimulationWorker::run() {
       this->pending_init.reset();
       this->sim_ready = false;
       this->stepped = false;
+      this->initializing = true;
       lock.unlock();
 
       std::optional<std::string> failure;
-      try {
+      const std::size_t needed = estimate_init_bytes(
+          particle_count(params.nbods, params.init_options.method), params.ngrid);
+      const std::size_t budget = memory_budget_bytes();
+      if (needed > budget) {
+        failure = "This needs about " + gigabytes(needed) +
+                  " of memory, but the limit on this machine is " +
+                  gigabytes(budget) +
+                  " (75% of RAM). Use fewer particles or a smaller grid.";
+      } else try {
         this->simulator.reset();
         this->simulator = std::make_unique<ParticleMeshSimulator>(
             this->wisdom_file, this->bundled_wisdom_file);
@@ -350,6 +389,7 @@ void SimulationWorker::run() {
       }
 
       lock.lock();
+      this->initializing = false;
       if (failure) {
         this->publish_error(gen, std::move(*failure));
       } else if (gen == this->generation) {

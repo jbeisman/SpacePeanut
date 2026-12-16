@@ -25,6 +25,8 @@ Renderer::Renderer()
 void Renderer::init(const SimulationSnapshot &snapshot) {
   this->gl = GLResources{};
   GLResources res;
+  for (int i = 0; i < 32 && glGetError() != GL_NO_ERROR; ++i) {
+  }
 
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -80,6 +82,17 @@ void Renderer::init(const SimulationSnapshot &snapshot) {
   glTexImage3D(GL_TEXTURE_3D, 0, GL_R32F, this->numgrid, this->numgrid,
                this->numgrid, 0, GL_RED, GL_FLOAT,
                snapshot.density.data());
+
+  bool out_of_memory = false;
+  for (int i = 0; i < 32; ++i) {
+    const GLenum error = glGetError();
+    if (error == GL_NO_ERROR) break;
+    out_of_memory |= error == GL_OUT_OF_MEMORY;
+  }
+  if (out_of_memory) {
+    throw std::runtime_error(
+        "Not enough GPU memory for this many particles or this grid size.");
+  }
 
   // Color texture
   res.texture_color = make_gl_texture();

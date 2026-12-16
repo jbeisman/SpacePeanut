@@ -29,6 +29,9 @@ struct SimulationParams {
   InitOptions init_options;
 };
 
+std::size_t memory_budget_bytes();
+std::size_t system_ram_bytes();
+
 using PackedPosition = std::array<std::uint16_t, 4>;
 
 struct SimulationSnapshot {
@@ -94,6 +97,7 @@ private:
   std::optional<SimulationParams> pending_init;
   bool pending_reset{false};
   bool stop{false};
+  bool initializing{false};
   bool running{false};
   float evolution_speed{1.0f};
   bool reverse_time{false};

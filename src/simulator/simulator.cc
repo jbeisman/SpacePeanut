@@ -33,6 +33,9 @@ void ParticleMeshSimulator::initialize_simulation(const double redshift,
 
 void ParticleMeshSimulator::advance_single_timestep(float evolution_speed, bool reverse_time) {
 
+  if (!reverse_time && this->space_time.get_dt() < 0.0) {
+    this->space_time.update_dt(-this->space_time.get_dt());
+  }
   double dt = this->space_time.get_dt();
   double time_current = this->space_time.get_time_current();
   double time_start = this->space_time.get_time_start();

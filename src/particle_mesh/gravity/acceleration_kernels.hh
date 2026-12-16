@@ -14,10 +14,11 @@ Acceleration kernel code that gets called from inner loops.
 
 // Cloud-in-cell mass density distribution
 inline void kernel_grid_mass_CIC(float CVOL_INV,
-                                 const std::array<float, 3> &pos, float *gMD) {
+                                 const std::array<float, 3> &pos, int iXlo,
+                                 float *gMD) {
   // Get cloud-in-cell weights (6 float) and indices (3 int)
   auto [fX, fY, fZ, fXX, fYY, fZZ, iX, iY, iZ] =
-      GridCIC::get_weights_and_indices(pos);
+      GridCIC::get_weights_and_indices(pos, iXlo);
   // Distribute particle mass to 8 grid cells in stencil
   // 10.0 represents constant mass   TODO -- improve mass handling
   gMD[GridIDX::flatten(iX  , iY  , iZ  )] += (fX  * fY  * fZ  * CVOL_INV);

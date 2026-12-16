@@ -7,10 +7,13 @@
 #include "utils.hh"
 #include "lambdaCDM.hh"
 #include "particle_sort.hh"
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 namespace {
 constexpr int SORT_INTERVAL = 100;
+constexpr std::size_t RESORT_MIN_BYTES = std::size_t{64} << 20;
 }
 
 ParticleMeshSystem::ParticleMeshSystem(const int nbods, const int ngrid,
@@ -76,7 +79,7 @@ void ParticleMeshSystem::integrate_timestep(const float dt, float time, float sp
   enforce_periodic_boundary_conditions(grid.GMAX, pPos);
   timer.end("enforce_periodic_boundary_conditions");
 
-  if (++steps_since_sort >= SORT_INTERVAL) {
+  if (++steps_since_sort >= SORT_INTERVAL || resort_pending) {
     timer.start("sort_particles");
     sort_particles();
     timer.end("sort_particles");
@@ -97,12 +100,24 @@ void ParticleMeshSystem::integrate_timestep(const float dt, float time, float sp
 void ParticleMeshSystem::sort_particles() {
   sort_particles_by_cell(grid.GMAX, grid.NGRID, pPos, pVel, pAcc);
   steps_since_sort = 0;
+  slab_baseline_pending = true;
+  resort_pending = false;
 }
 
 void ParticleMeshSystem::get_acceleration(const float time_scale) {
   timer.start("compute_grid_mass_distribution");
-  compute_grid_mass_distribution(grid, pPos, gMass);
+  const int slabs = compute_grid_mass_distribution(grid, pPos, gMass);
   timer.end("compute_grid_mass_distribution", false);
+  if (slab_baseline_pending) {
+    sorted_slabs = slabs;
+    slab_baseline_pending = false;
+  } else {
+    const std::size_t slab_bytes =
+        static_cast<std::size_t>(grid.NGRID) * grid.NGRID * sizeof(float);
+    const int extra_limit = static_cast<int>(std::max<std::size_t>(
+        grid.NGRID / 2, RESORT_MIN_BYTES / slab_bytes));
+    if (slabs > sorted_slabs + extra_limit) resort_pending = true;
+  }
 
   timer.start("compute_grid_potential");
   compute_grid_potential(grid, fft_plans.get(), time_scale, fMass, gPot);

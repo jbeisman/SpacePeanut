@@ -7,15 +7,14 @@
 #include <iostream>
 #include <numbers>
 
-void compute_grid_mass_distribution(
+int compute_grid_mass_distribution(
     const GridConst &grid, const std::vector<std::array<float, 3>> &pPos,
     std::vector<float, fftwf_allocator<float>> &gMass) {
   const float CVOL_INV = 1.0 / (grid.CLEN * grid.CLEN * grid.CLEN);
 
-  // Set grid mass to 0.0
-  assign_vec(gMass, 0.0f);
   // Distribute particle mass onto grid
-  compute_grid_mass_distribution_par(CVOL_INV, pPos, gMass.data());
+  return compute_grid_mass_distribution_par(grid.NGRID, CVOL_INV, pPos,
+                                            gMass.data());
 }
 
 void compute_grid_potential(

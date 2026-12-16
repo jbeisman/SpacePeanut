@@ -11,9 +11,9 @@ The function defintions are implemented in separate source files for each
 backend.
 */
 
-void compute_grid_mass_distribution_par(
-    const float CVOL_INV, const std::vector<std::array<float, 3>> &pPos,
-    float *gMD);
+int compute_grid_mass_distribution_par(
+    const int NG, const float CVOL_INV,
+    const std::vector<std::array<float, 3>> &pPos, float *gMD);
 
 void compute_grid_potential_par(
     const int NG, const int NGH, const float kfac,

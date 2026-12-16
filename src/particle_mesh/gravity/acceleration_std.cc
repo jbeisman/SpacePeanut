@@ -2,22 +2,33 @@
 #include "acceleration_kernels.hh"
 #include "acceleration_par.hh"
 #include "parallel_utils.hh"
+#include "private_grid_deposit.hh"
 #include <algorithm>
 #include <array>
 #include <execution>
 #include <numeric>
+#include <thread>
 #include <vector>
 
-void compute_grid_mass_distribution_par(
-    const float CVOL_INV, const std::vector<std::array<float, 3>> &pPos,
-    float *gMD) {
-  const auto *pP = pPos.data();
-  parallel_for_chunks(pPos.size(), [CVOL_INV, pP, gMD](std::size_t b,
-                                                       std::size_t e) {
-    for (std::size_t p = b; p < e; ++p) {
-      kernel_grid_mass_CIC(CVOL_INV, pP[p], gMD);
-    }
-  });
+namespace {
+PrivateGrids private_grids;
+}
+
+int compute_grid_mass_distribution_par(
+    const int NG, const float CVOL_INV,
+    const std::vector<std::array<float, 3>> &pPos, float *gMD) {
+  const auto par_for = [](const int n, const auto &fn) {
+    parallel_for_chunks(static_cast<std::size_t>(n),
+                        [&fn](std::size_t b, std::size_t e) {
+                          for (std::size_t c = b; c < e; ++c) {
+                            fn(static_cast<int>(c));
+                          }
+                        });
+  };
+  const int nthreads =
+      static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+  return deposit_mass_private(NG, CVOL_INV, pPos, gMD, nthreads, private_grids,
+                              par_for);
 }
 
 void compute_grid_potential_par(

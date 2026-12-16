@@ -1,17 +1,26 @@
 
 #include "acceleration_kernels.hh"
 #include "acceleration_par.hh"
+#include "private_grid_deposit.hh"
 #include <array>
 #include <omp.h>
 #include <vector>
 
-void compute_grid_mass_distribution_par(
-    const float CVOL_INV, const std::vector<std::array<float, 3>> &pPos,
-    float *gMD) {
-#pragma omp parallel for
-  for (std::size_t i = 0; i < pPos.size(); i++) {
-    kernel_grid_mass_CIC(CVOL_INV, pPos[i], gMD);
-  }
+namespace {
+PrivateGrids private_grids;
+}
+
+int compute_grid_mass_distribution_par(
+    const int NG, const float CVOL_INV,
+    const std::vector<std::array<float, 3>> &pPos, float *gMD) {
+  return deposit_mass_private(
+      NG, CVOL_INV, pPos, gMD, omp_get_max_threads(), private_grids,
+      [](const int n, const auto &fn) {
+#pragma omp parallel for schedule(static, 1)
+        for (int c = 0; c < n; ++c) {
+          fn(c);
+        }
+      });
 }
 
 void compute_grid_potential_par(

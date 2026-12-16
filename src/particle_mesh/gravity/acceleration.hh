@@ -18,7 +18,7 @@ grid potential field.
 4. compute_particle_acceleration() interpolates the grid acceleration field onto
 the particles.
 */
-void compute_grid_mass_distribution(
+int compute_grid_mass_distribution(
     const GridConst &grid, const std::vector<std::array<float, 3>> &pPos,
     std::vector<float, fftwf_allocator<float>> &gMass);
 

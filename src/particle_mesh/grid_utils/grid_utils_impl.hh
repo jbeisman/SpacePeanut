@@ -25,7 +25,13 @@ inline int grid_index_3d_to_1d_runtime(int i, int j, int k, int N) {
 
 } // namespace grid_util
 
-inline auto GridCIC::get_weights_and_indices(const std::array<float, 3> &pPos) {
+inline int GridCIC::get_lower_index(float x) {
+  float l = x - GridCIC::CLEN_HALF;
+  return static_cast<int>(std::floor(l * GridCIC::CLEN_INV));
+}
+
+inline auto GridCIC::get_weights_and_indices(const std::array<float, 3> &pPos,
+                                             int iX) {
   // Assumes pPos represents a point at the center of a mass cloud with width
   // CLEN operate on minimum coords of mass cloud
   float lX = pPos[0] - GridCIC::CLEN_HALF;
@@ -34,7 +40,6 @@ inline auto GridCIC::get_weights_and_indices(const std::array<float, 3> &pPos) {
 
   // integer index into grid
   // std::floor ensures correct index if position is negative
-  int iX = static_cast<int>(std::floor(lX * GridCIC::CLEN_INV));
   int iY = static_cast<int>(std::floor(lY * GridCIC::CLEN_INV));
   int iZ = static_cast<int>(std::floor(lZ * GridCIC::CLEN_INV));
 
@@ -49,6 +54,10 @@ inline auto GridCIC::get_weights_and_indices(const std::array<float, 3> &pPos) {
   float nZ = 1.0 - nZZ;
 
   return std::make_tuple(nX, nY, nZ, nXX, nYY, nZZ, iX, iY, iZ);
+}
+
+inline auto GridCIC::get_weights_and_indices(const std::array<float, 3> &pPos) {
+  return get_weights_and_indices(pPos, get_lower_index(pPos[0]));
 }
 
 inline int GridIDX::flatten(int i, int j, int k) {

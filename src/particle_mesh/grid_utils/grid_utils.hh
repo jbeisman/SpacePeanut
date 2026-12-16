@@ -22,6 +22,8 @@ public:
   static void set_grid(int ngrid, float gmax);
   // Get cloud-in-cell weights and indices given a particle's position
   static auto get_weights_and_indices(const std::array<float, 3> &pPos);
+  static auto get_weights_and_indices(const std::array<float, 3> &pPos, int iX);
+  static int get_lower_index(float x);
 };
 
 // Grid indexing support

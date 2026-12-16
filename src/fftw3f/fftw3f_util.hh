@@ -1,11 +1,14 @@
 
 #pragma once
 
+#include <array>
 #include <fftw3.h>
 #include <filesystem>
 #include <memory>
 
 namespace fft_util {
+
+inline constexpr std::array<int, 5> GRID_SIZES{32, 64, 128, 256, 512};
 
 class Plans {
 public:
@@ -18,8 +21,12 @@ public:
   fftwf_plan c2r_plan = nullptr;
 };
 
-void init_fftw3f(const std::filesystem::path &wisdom_path = {});
+void init_fftw3f(const std::filesystem::path &wisdom_path = {},
+                 const std::filesystem::path &bundled_wisdom_path = {});
 void cleanup_fftw3f();
+int plan_thread_count();
+std::filesystem::path wisdom_file_name();
+void measure_wisdom(const std::filesystem::path &output);
 std::unique_ptr<Plans> create_plans(const int NGRID, float *mass,
                                     float *potential, fftwf_complex *mass_fft);
 } // namespace fft_util

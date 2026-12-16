@@ -3,6 +3,7 @@
 #include "simulator.hh"
 
 #include <array>
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
@@ -65,6 +66,7 @@ public:
   void provide_frame_target(std::uint64_t generation, const FrameTarget &target);
   std::optional<SimulationError> take_error();
   std::optional<SimulationSnapshot> take_snapshot(std::uint64_t generation);
+  bool measuring_fft_plans() const;
 
 private:
   struct PendingTarget {
@@ -73,6 +75,7 @@ private:
   };
 
   void run();
+  void measure_fft_wisdom();
   void publish_error(std::uint64_t generation, std::string message);
   void fill_metadata(SimulationSnapshot &snapshot, std::uint64_t generation);
   void pack_positions(PackedPosition *out);
@@ -81,6 +84,8 @@ private:
   void release_target(std::unique_lock<std::mutex> &lock);
 
   std::filesystem::path wisdom_file;
+  std::filesystem::path bundled_wisdom_file;
+  std::atomic<bool> measuring_fft{false};
   std::unique_ptr<ParticleMeshSimulator> simulator;
 
   std::mutex mutex;

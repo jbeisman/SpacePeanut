@@ -87,6 +87,7 @@ public:
   double current_redshift{0.0};
   float frames_per_second{0.0f};
   std::string error_message;
+  bool measuring_fft_plans{false};
 
 private:
   void handleSimulationError(const std::string &message);

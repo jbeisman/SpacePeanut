@@ -1,11 +1,26 @@
 
 #include "app.hh"
+#include "fftw3f_util.hh"
+#include <array>
+#include <string>
 #include <numbers>
 
 void renderUI(AppState* app) {
 
-  static const char* ngrid_items[] = {"32", "64", "128", "256", "512"};
-  static const int ngrid_values[] = {32, 64, 128, 256, 512};
+  static const auto ngrid_labels = [] {
+    std::array<std::string, fft_util::GRID_SIZES.size()> labels;
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+      labels[i] = std::to_string(fft_util::GRID_SIZES[i]);
+    }
+    return labels;
+  }();
+  static const auto ngrid_items = [] {
+    std::array<const char*, fft_util::GRID_SIZES.size()> items;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      items[i] = ngrid_labels[i].c_str();
+    }
+    return items;
+  }();
   static const char* nbods_items[] = {"32768", "262144", "2097152", "16777216"};
   static const int nbods_values[] = {32 * 32 * 32, 64 * 64 * 64, 128 * 128 * 128, 256 * 256 * 256};
   static const char* color_items[] = {"Magma", "BlueOrange", "Viridis", "Plasma", "Rainbow"};
@@ -51,8 +66,8 @@ void renderUI(AppState* app) {
         if (app->nbods < 1) app->nbods = 2097152;
       }
 
-      if (ImGui::Combo("Grid resolution", &app->ngrid_selector, ngrid_items, IM_ARRAYSIZE(ngrid_items))) {
-        app->ngrid = ngrid_values[app->ngrid_selector];
+      if (ImGui::Combo("Grid resolution", &app->ngrid_selector, ngrid_items.data(), static_cast<int>(ngrid_items.size()))) {
+        app->ngrid = fft_util::GRID_SIZES[app->ngrid_selector];
       }
 
       ImGui::InputFloat("Grid length", &app->gmax);
@@ -127,7 +142,9 @@ void renderUI(AppState* app) {
 
     ImGui::SeparatorText("RUNTIME OUTPUT");
 
-      if (app->sim_initializing) {
+      if (app->measuring_fft_plans) {
+        ImGui::Text("Measuring FFT plans for this machine (one time)...");
+      } else if (app->sim_initializing) {
         ImGui::Text("Initializing simulation...");
       } else {
         ImGui::Text("Current redshift value %.3f", app->current_redshift);

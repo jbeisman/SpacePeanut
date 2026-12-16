@@ -7,8 +7,9 @@
 #include <iostream>
 
 
-ParticleMeshSimulator::ParticleMeshSimulator(const std::filesystem::path &fft_wisdom_file) {
-  fft_util::init_fftw3f(fft_wisdom_file);
+ParticleMeshSimulator::ParticleMeshSimulator(const std::filesystem::path &fft_wisdom_file,
+                                             const std::filesystem::path &bundled_fft_wisdom_file) {
+  fft_util::init_fftw3f(fft_wisdom_file, bundled_fft_wisdom_file);
   this->pm_system = std::make_unique<ParticleMeshSystem>();
 }
 

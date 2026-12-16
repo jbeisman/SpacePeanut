@@ -20,6 +20,7 @@ void AppState::initializeSimulation() {
 }
 
 void AppState::pollSimulation() {
+	this->measuring_fft_plans = this->worker->measuring_fft_plans();
 	if (auto error = this->worker->take_error(); error && error->generation == this->sim_generation) {
 		this->handleSimulationError(error->message);
 		return;

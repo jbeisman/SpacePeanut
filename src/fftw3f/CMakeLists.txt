@@ -22,3 +22,7 @@ target_link_libraries(fft_utils PUBLIC ${FFTWF_LIBRARIES})
 if(USE_OPENMP)
 	target_link_libraries(fft_utils PRIVATE OpenMP::OpenMP_CXX)
 endif()
+
+add_executable(fft_wisdom_gen fftw3f_wisdom_gen.cc)
+target_link_libraries(fft_wisdom_gen PRIVATE fft_utils)
+set_target_properties(fft_wisdom_gen PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

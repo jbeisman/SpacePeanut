@@ -5,6 +5,8 @@ void renderUI(AppState* app) {
 
   static const char* ngrid_items[] = {"32", "64", "128", "256", "512"};
   static const int ngrid_values[] = {32, 64, 128, 256, 512};
+  static const char* nbods_items[] = {"32768", "262144", "2097152", "16777216"};
+  static const int nbods_values[] = {32 * 32 * 32, 64 * 64 * 64, 128 * 128 * 128, 256 * 256 * 256};
   static const char* color_items[] = {"Magma", "BlueOrange", "Viridis", "Plasma", "Rainbow"};
   static const Color::ColorType color_values[] = {
     Color::ColorType::Magma,
@@ -12,6 +14,9 @@ void renderUI(AppState* app) {
     Color::ColorType::Viridis,
     Color::ColorType::Plasma,
     Color::ColorType::Rainbow };
+
+  static const char* init_items[] = {"Zel'dovich", "Uniform random"};
+  static const InitMethod init_values[] = {InitMethod::Zeldovich, InitMethod::UniformRandom};
 
   ImGuiIO &io = ImGui::GetIO();
   
@@ -21,12 +26,35 @@ void renderUI(AppState* app) {
 
       ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.4f);
 
+      if (ImGui::Combo("Initial conditions", &app->init_selector, init_items, IM_ARRAYSIZE(init_items))) {
+        app->init_method = init_values[app->init_selector];
+      }
+
+      if (ImGui::Checkbox("##use_seed", &app->use_seed) && app->use_seed && app->used_seed) {
+        app->seed = *app->used_seed;
+      }
+      ImGui::SameLine();
+      ImGui::BeginDisabled(!app->use_seed);
+      ImGui::SetNextItemWidth(ImGui::GetWindowWidth() * 0.4f - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+      int shown_seed = app->use_seed ? app->seed : app->used_seed.value_or(0);
+      const char *seed_format = app->use_seed || app->used_seed ? "%d" : "";
+      if (ImGui::InputScalar("Fixed seed", ImGuiDataType_S32, &shown_seed, nullptr, nullptr, seed_format)) {
+        app->seed = shown_seed;
+      }
+      ImGui::EndDisabled();
+
+      if (app->init_method == InitMethod::Zeldovich) {
+        if (ImGui::Combo("Number of particles", &app->nbods_selector, nbods_items, IM_ARRAYSIZE(nbods_items))) {
+          app->nbods_lattice = nbods_values[app->nbods_selector];
+        }
+      } else {
+        ImGui::InputInt("Number of particles", &app->nbods);
+        if (app->nbods < 1) app->nbods = 2097152;
+      }
+
       if (ImGui::Combo("Grid resolution", &app->ngrid_selector, ngrid_items, IM_ARRAYSIZE(ngrid_items))) {
         app->ngrid = ngrid_values[app->ngrid_selector];
       }
-
-      ImGui::InputInt("Number of particles", &app->nbods);
-      if (app->nbods < 1) app->nbods = 2097152;
 
       ImGui::InputFloat("Grid length", &app->gmax);
       if (app->gmax <= 0.0f) app->gmax = 128.0f;
@@ -100,6 +128,7 @@ void renderUI(AppState* app) {
     ImGui::SeparatorText("RUNTIME OUTPUT");
 
       ImGui::Text("Current redshift value %.3f", app->current_redshift);
+      ImGui::Text("Particles simulated %d", app->sim_initialized ? app->active_particles : 0);
 
       ImGui::Text("%.3f ms/frame (%.1f FPS)",
                 1000.0f / io.Framerate, io.Framerate);

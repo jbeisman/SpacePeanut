@@ -95,7 +95,7 @@ Renderer::Renderer()
 }
 
 void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
-                    float GMAX) {
+                    float GMAX, const InitOptions &init_options) {
   this->release_gl();
 
   glEnable(GL_BLEND);
@@ -103,7 +103,6 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
   glEnable(GL_DEPTH_TEST);
   glDepthFunc(GL_LESS);
 
-  this->numbods = NBODS;
   this->numgrid = NGRID;
   this->gridlen = GMAX;
   this->current_redshift = RSHIFT;
@@ -111,7 +110,9 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
                         glm::vec3(GMAX / 2, GMAX / 2, GMAX / 2),
                         glm::vec3(0.0f, 1.0f, 0.0f));
 
-  this->simulator->initialize_simulation(RSHIFT, NSTEPS, NBODS, NGRID, GMAX);
+  this->simulator->initialize_simulation(RSHIFT, NSTEPS, NBODS, NGRID, GMAX,
+                                         init_options);
+  this->numbods = this->simulator->get_num_particles();
 
   this->density_limits =
       compute_density_limits(this->simulator->get_mass_density_ref());
@@ -127,7 +128,7 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
 
   // Bind vertex buffer and setup data
   glBindBuffer(GL_ARRAY_BUFFER, this->VBO);
-  glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * NBODS * 3,
+  glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * this->numbods * 3,
     this->simulator->get_positions(), GL_DYNAMIC_DRAW);
   glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat),
                         nullptr);

@@ -5,6 +5,7 @@
 #include <GL/glew.h>
 #include <glm/glm.hpp>
 #include <memory>
+#include <optional>
 
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
@@ -43,9 +44,14 @@ public:
   // Simulation input parameters
   int ngrid{64};
   int nbods{2097152};
+  int nbods_lattice{2097152};
   float gmax{128.0f};
   double rshift{50.0};
   int nsteps{1000};
+  InitMethod init_method{InitMethod::Zeldovich};
+  bool use_seed{false};
+  int seed{1};
+  std::optional<int> used_seed;
 
   SDL_Window *window_ptr{nullptr};
   SDL_GLContext context_ptr{nullptr};
@@ -67,10 +73,13 @@ public:
 
   // Imgui combo box selectors
   int ngrid_selector{1};
+  int nbods_selector{2};
   int color_selector{0};
+  int init_selector{0};
 
   // Simulation redshift for output display
   double current_redshift{0.0};
+  int active_particles{0};
 
 private:
 	// Renderer - includes simulator, camera, and all simulation state

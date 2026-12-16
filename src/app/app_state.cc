@@ -1,12 +1,18 @@
 
 #include "app.hh"
+#include <random>
 
 AppState::AppState() {
 	renderer = std::make_unique<Renderer>();
 }
 
 void AppState::initializeSimulation() {
-	this->renderer->init(this->rshift, this->nsteps, this->nbods, this->ngrid, this->gmax);
+	const int particles = this->init_method == InitMethod::Zeldovich ? this->nbods_lattice : this->nbods;
+	const int init_seed = this->use_seed ? this->seed : static_cast<int>(std::random_device{}() >> 1);
+	this->used_seed = init_seed;
+	this->renderer->init(this->rshift, this->nsteps, particles, this->ngrid, this->gmax,
+		{this->init_method, static_cast<std::uint32_t>(init_seed)});
+	this->active_particles = this->renderer->num_particles();
 	this->sim_initialized = true;
 	this->current_redshift = this->renderer->current_redshift;
 }

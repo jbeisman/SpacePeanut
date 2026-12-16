@@ -13,12 +13,14 @@ public:
   ~ParticleMeshSimulator();
   void initialize_simulation(const double redshift, const int ntimesteps,
                              const int nbods, const int ngrid,
-                             const float gridlength);
+                             const float gridlength,
+                             const InitOptions &options);
   void advance_single_timestep(float evolution_speed, bool reverse_time);
   std::array<float, 3>* get_positions();
   float* get_mass_density();
   std::vector<float, fftwf_allocator<float>>& get_mass_density_ref();
   double get_redshift();
+  int get_num_particles() const;
 
 private:
   std::unique_ptr<ParticleMeshSystem> pm_system;

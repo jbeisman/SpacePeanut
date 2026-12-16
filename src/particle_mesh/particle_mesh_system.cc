@@ -4,7 +4,6 @@
 #include "grid_utils.hh"
 #include "parallel_utils.hh"
 #include "periodic_boundary.hh"
-#include "utils.hh"
 #include "lambdaCDM.hh"
 #include "particle_sort.hh"
 #include <algorithm>
@@ -33,8 +32,8 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
   grid = GridConst(ngrid, gridlength);
 }
 
-void ParticleMeshSystem::initialize_system(const float vmin, const float vmax,
-                                           const float time_scale) {
+void ParticleMeshSystem::initialize_system(const float time_scale,
+                                           const InitOptions &options) {
   // Set plans for FFTW3 foward and backward 3D DFTs
   fft_plans = fft_util::create_plans(grid.NGRID, gMass.data(), gPot.data(), reinterpret_cast<fftwf_complex *>(fMass.data()));
 
@@ -42,18 +41,12 @@ void ParticleMeshSystem::initialize_system(const float vmin, const float vmax,
   GridCIC::set_grid(grid.NGRID, grid.GMAX);
   GridIDX::set_grid(grid.NGRID);
 
-  // Set random position and velocity perturbation
-  initialize_random(pPos, 0.0f, grid.GMAX);
-  initialize_random(pVel, vmin, vmax);
+  initialize_particles(pPos, pVel, grid.GMAX, time_scale, options);
 
   // enforce periodic boundaries and get initial acceleration
   enforce_periodic_boundary_conditions(grid.GMAX, pPos);
   sort_particles();
   get_acceleration(time_scale);
-
-  // scale_velocity
-  float time_scale2 = time_scale * time_scale;
-  mult_vec3(pVel, time_scale2);
 }
 
 void ParticleMeshSystem::integrate_timestep(const float dt, const double time, float speed) {

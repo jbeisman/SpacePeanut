@@ -5,6 +5,7 @@
 #include "fftw3f_util.hh"
 #include <complex>
 #include "grid_utils.hh"
+#include "initial_conditions.hh"
 #include "time_logger.hh"
 #include <array>
 #include <vector>
@@ -14,8 +15,7 @@ public:
   ParticleMeshSystem() = default;
   ParticleMeshSystem(const int nbods, const int ngrid, const float gridlength);
   void setup_system(const int nbods, const int ngrid, const float gridlength);
-  void initialize_system(const float vmin, const float vmax,
-                         const float time_scale);
+  void initialize_system(const float time_scale, const InitOptions &options);
   void integrate_timestep(const float dt, const double time, float speed=1.0f);
 
   TimeLogger timer;                                 // timer to log performance data

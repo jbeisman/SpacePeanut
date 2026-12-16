@@ -21,12 +21,13 @@ void ParticleMeshSimulator::initialize_simulation(const double redshift,
                                                   const int ntimesteps,
                                                   const int nbods,
                                                   const int ngrid,
-                                                  const float gridlength) {
-  this->pm_system->setup_system(nbods, ngrid, gridlength);
+                                                  const float gridlength,
+                                                  const InitOptions &options) {
+  this->pm_system->setup_system(particle_count(nbods, options.method), ngrid,
+                                gridlength);
   this->space_time.setup_time(redshift, ntimesteps);
   this->pm_system->initialize_system(
-      -10000.0, 10000.0,
-      this->space_time.get_time_scale()); // TODO - better initialization system and user options
+      this->space_time.get_time_scale(), options);
 }
 
 void ParticleMeshSimulator::advance_single_timestep(float evolution_speed, bool reverse_time) {
@@ -74,6 +75,10 @@ ParticleMeshSimulator::get_mass_density() {
 std::vector<float, fftwf_allocator<float>>&
 ParticleMeshSimulator::get_mass_density_ref() {
   return this->pm_system->gMass;
+}
+
+int ParticleMeshSimulator::get_num_particles() const {
+  return static_cast<int>(this->pm_system->pPos.size());
 }
 
 double ParticleMeshSimulator::get_redshift() {

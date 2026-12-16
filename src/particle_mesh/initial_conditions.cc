@@ -1,0 +1,254 @@
+#include "initial_conditions.hh"
+#include "fftw3f_allocator.hh"
+#include "lambdaCDM.hh"
+#include "parallel_utils.hh"
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <cstddef>
+#include <cstdlib>
+#include <fftw3.h>
+#include <numbers>
+#include <random>
+#include <stdexcept>
+
+namespace {
+
+constexpr double SPECTRAL_INDEX = 0.965;
+constexpr double SIGMA8 = 0.811;
+constexpr double SHAPE_GAMMA = CDM::omega_m * CDM::H0 / 100.0;
+constexpr float RANDOM_VELOCITY_LIMIT = 10000.0f;
+constexpr float JITTER_RADIUS_SPACINGS = 0.5f;
+
+double transfer_bbks(double k) {
+  const double q = k / SHAPE_GAMMA;
+  return std::log(1.0 + 2.34 * q) / (2.34 * q) *
+         std::pow(1.0 + 3.89 * q + std::pow(16.1 * q, 2) +
+                      std::pow(5.46 * q, 3) + std::pow(6.71 * q, 4),
+                  -0.25);
+}
+
+double unnormalized_power(double k) {
+  const double t = transfer_bbks(k);
+  return std::pow(k, SPECTRAL_INDEX) * t * t;
+}
+
+double power_normalization() {
+  constexpr double RADIUS = 8.0;
+  constexpr int STEPS = 4096;
+  const double lnk_min = std::log(1e-5);
+  const double lnk_max = std::log(1e2);
+  const double dlnk = (lnk_max - lnk_min) / STEPS;
+  double variance = 0.0;
+  for (int s = 0; s < STEPS; ++s) {
+    const double k = std::exp(lnk_min + (s + 0.5) * dlnk);
+    const double x = k * RADIUS;
+    const double window = 3.0 * (std::sin(x) - x * std::cos(x)) / (x * x * x);
+    variance += unnormalized_power(k) * window * window * k * k * k * dlnk;
+  }
+  variance /= 2.0 * std::numbers::pi * std::numbers::pi;
+  return SIGMA8 * SIGMA8 / variance;
+}
+
+struct Growth {
+  double factor;
+  double rate;
+};
+
+Growth solve_growth(double a) {
+  constexpr double A_START = 1e-4;
+  constexpr int STEPS = 2000;
+  const double start = std::log(A_START);
+  const double h = (std::log(a) - start) / STEPS;
+
+  const auto accel = [](double lna, double d, double dd) {
+    const double s = std::exp(lna);
+    const double H = compute_H(static_cast<float>(s));
+    const double source = G() / (s * s * s * H * H);
+    return -(2.0 + compute_dlnH_dlna(static_cast<float>(s))) * dd + source * d;
+  };
+
+  double d = A_START;
+  double dd = A_START;
+  for (int i = 0; i < STEPS; ++i) {
+    const double t = start + i * h;
+    const double k1 = dd;
+    const double l1 = accel(t, d, dd);
+    const double k2 = dd + 0.5 * h * l1;
+    const double l2 = accel(t + 0.5 * h, d + 0.5 * h * k1, k2);
+    const double k3 = dd + 0.5 * h * l2;
+    const double l3 = accel(t + 0.5 * h, d + 0.5 * h * k2, k3);
+    const double k4 = dd + h * l3;
+    const double l4 = accel(t + h, d + h * k3, k4);
+    d += h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
+    dd += h * (l1 + 2.0 * l2 + 2.0 * l3 + l4) / 6.0;
+  }
+  return {d, dd / d};
+}
+
+std::uint64_t mix(std::uint64_t x) {
+  x += 0x9e3779b97f4a7c15ULL;
+  x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+  x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+  return x ^ (x >> 31);
+}
+
+std::complex<double> gaussian_mode(std::uint32_t seed, int kx, int ky, int kz) {
+  const bool mirrored = kz == 0 && (kx < 0 || (kx == 0 && ky < 0));
+  if (mirrored) {
+    kx = -kx;
+    ky = -ky;
+  }
+  std::uint64_t state = mix(seed);
+  for (const int k : {kx, ky, kz}) {
+    state = mix(state ^ static_cast<std::uint32_t>(k));
+  }
+  const double u1 = ((state >> 11) + 1) * 0x1.0p-53;
+  const double u2 = (mix(state) >> 11) * 0x1.0p-53;
+  const auto mode = std::polar(std::sqrt(-std::log(u1)),
+                               2.0 * std::numbers::pi * u2);
+  return mirrored ? std::conj(mode) : mode;
+}
+
+int lattice_side(std::size_t nbods) {
+  return std::max(2, static_cast<int>(std::lround(std::cbrt(nbods))));
+}
+
+
+void initialize_random(std::vector<std::array<float, 3>> &Vec,
+                       const float min_value, const float max_value,
+                       const std::uint32_t seed, const std::uint32_t stream) {
+  std::seed_seq sequence{seed, stream};
+  std::mt19937 generator(sequence);
+  std::uniform_real_distribution<float> distribution(min_value, max_value);
+  for (auto &elem : Vec) {
+    elem[0] = distribution(generator);
+    elem[1] = distribution(generator);
+    elem[2] = distribution(generator);
+  }
+}
+
+void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
+                          std::vector<std::array<float, 3>> &pVel,
+                          const float box_length, const float a,
+                          const std::uint32_t seed) {
+  const int n = lattice_side(pPos.size());
+  const int nh = n / 2 + 1;
+  const std::size_t nreal = static_cast<std::size_t>(n) * n * n;
+  const std::size_t ncomplex = static_cast<std::size_t>(n) * n * nh;
+  if (pPos.size() != nreal) {
+    throw std::invalid_argument("Zel'dovich needs a cubic number of particles.");
+  }
+
+  std::vector<float, fftwf_allocator<float>> psi(nreal);
+  std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> work(ncomplex);
+  std::vector<std::complex<float>> delta(ncomplex);
+
+  char *wisdom = fftwf_export_wisdom_to_string();
+  fftwf_forget_wisdom();
+  fftwf_plan plan = fftwf_plan_dft_c2r_3d(
+      n, n, n, reinterpret_cast<fftwf_complex *>(work.data()), psi.data(),
+      FFTW_ESTIMATE);
+  fftwf_forget_wisdom();
+  if (wisdom) {
+    fftwf_import_wisdom_from_string(wisdom);
+    std::free(wisdom);
+  }
+  if (!plan) {
+    throw std::runtime_error("Failed to initialize FFTW displacement plan.");
+  }
+
+  const double k_fundamental = 2.0 * std::numbers::pi / box_length;
+  const double volume = std::pow(static_cast<double>(box_length), 3);
+  const double amplitude = std::sqrt(power_normalization() / volume) *
+                           solve_growth(a).factor /
+                           solve_growth(1.0).factor;
+  const auto wave = [n](int i) { return i < (n + 1) / 2 ? i : i - n; };
+  const auto is_nyquist = [n](int k) { return 2 * std::abs(k) >= n; };
+
+  for (int i = 0; i < n; ++i) {
+    for (int j = 0; j < n; ++j) {
+      for (int k = 0; k < nh; ++k) {
+        const int kx = wave(i);
+        const int ky = wave(j);
+        const std::size_t idx = (static_cast<std::size_t>(i) * n + j) * nh + k;
+        if ((kx == 0 && ky == 0 && k == 0) || is_nyquist(kx) ||
+            is_nyquist(ky) || is_nyquist(k)) {
+          continue;
+        }
+        const double kmag =
+            k_fundamental * std::sqrt(double(kx) * kx + double(ky) * ky + double(k) * k);
+        const auto cell_center = std::polar(1.0, std::numbers::pi * (kx + ky + k) / n);
+        delta[idx] = std::complex<float>(
+            amplitude * std::sqrt(unnormalized_power(kmag)) * cell_center *
+            gaussian_mode(seed, kx, ky, k));
+      }
+    }
+  }
+
+  for (int axis = 0; axis < 3; ++axis) {
+    for (int i = 0; i < n; ++i) {
+      for (int j = 0; j < n; ++j) {
+        for (int k = 0; k < nh; ++k) {
+          const std::array<int, 3> wv = {wave(i), wave(j), k};
+          const std::size_t idx = (static_cast<std::size_t>(i) * n + j) * nh + k;
+          const double k2 = double(wv[0]) * wv[0] + double(wv[1]) * wv[1] +
+                            double(wv[2]) * wv[2];
+          const float factor =
+              k2 > 0.0 ? static_cast<float>(wv[axis] / (k2 * k_fundamental)) : 0.0f;
+          work[idx] = std::complex<float>(-delta[idx].imag() * factor,
+                                          delta[idx].real() * factor);
+        }
+      }
+    }
+    fftwf_execute(plan);
+    for (std::size_t p = 0; p < nreal; ++p) {
+      pVel[p][axis] = psi[p];
+    }
+  }
+  fftwf_destroy_plan(plan);
+
+  const float velocity_factor = static_cast<float>(
+      double(a) * a * compute_H(a) * solve_growth(a).rate);
+  const float spacing = box_length / n;
+  std::seed_seq sequence{seed, 2u};
+  std::mt19937 generator(sequence);
+  const float radius = JITTER_RADIUS_SPACINGS * spacing;
+  std::uniform_real_distribution<float> jitter(-radius, radius);
+  std::size_t p = 0;
+  for (int i = 0; i < n; ++i) {
+    for (int j = 0; j < n; ++j) {
+      for (int k = 0; k < n; ++k, ++p) {
+        const std::array<int, 3> cell = {i, j, k};
+        for (int axis = 0; axis < 3; ++axis) {
+          const float x = (cell[axis] + 0.5f) * spacing + jitter(generator) +
+                          pVel[p][axis];
+          pPos[p][axis] = x - box_length * std::floor(x / box_length);
+          pVel[p][axis] *= velocity_factor;
+        }
+      }
+    }
+  }
+}
+
+}
+
+int particle_count(int requested, InitMethod method) {
+  if (method != InitMethod::Zeldovich) return requested;
+  const int n = lattice_side(requested);
+  return n * n * n;
+}
+
+void initialize_particles(std::vector<std::array<float, 3>> &pPos,
+                          std::vector<std::array<float, 3>> &pVel,
+                          const float box_length, const float a,
+                          const InitOptions &options) {
+  if (options.method == InitMethod::Zeldovich) {
+    initialize_zeldovich(pPos, pVel, box_length, a, options.seed);
+    return;
+  }
+  initialize_random(pPos, 0.0f, box_length, options.seed, 0);
+  initialize_random(pVel, -RANDOM_VELOCITY_LIMIT, RANDOM_VELOCITY_LIMIT,
+                    options.seed, 1);
+  mult_vec3(pVel, a * a);
+}

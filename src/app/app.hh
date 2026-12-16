@@ -47,8 +47,8 @@ public:
   double rshift{50.0};
   int nsteps{1000};
 
-  SDL_Window *window_ptr;
-  SDL_GLContext context_ptr;
+  SDL_Window *window_ptr{nullptr};
+  SDL_GLContext context_ptr{nullptr};
   ImVec4 clear_color{ImVec4(0.45f, 0.55f, 0.60f, 1.00f)};
 
   // Program controls

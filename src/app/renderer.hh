@@ -34,6 +34,7 @@ public:
   Camera camera;
   double current_redshift;
 private:
+  void release_gl();
   void generate_triad(float gmax);
   void display_triad();
   GLuint compile_shader(GLenum type, const char *path);

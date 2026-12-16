@@ -44,6 +44,8 @@ Renderer::Renderer()
 
 void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
                     float GMAX) {
+  this->release_gl();
+
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   glEnable(GL_DEPTH_TEST);
@@ -242,6 +244,13 @@ void Renderer::reset_simulator() {
 }
 
 Renderer::~Renderer() {
+  this->release_gl();
+}
+
+void Renderer::release_gl() {
+  if (glDeleteVertexArrays == nullptr) {
+    return;
+  }
   if (glIsVertexArray(this->VAO)) {
     glBindVertexArray(this->VAO);
     glDisableVertexAttribArray(0);
@@ -275,6 +284,17 @@ Renderer::~Renderer() {
   if (glIsBuffer(this->VBO)) { glDeleteBuffers(1, &this->VBO); }
   if (glIsBuffer(this->UBO)) { glDeleteBuffers(1, &this->UBO); }
   if (glIsBuffer(this->triad_VBO)) { glDeleteBuffers(1, &this->triad_VBO); }
+
+  this->VAO = 0;
+  this->triad_VAO = 0;
+  this->texture_3D = 0;
+  this->texture_color = 0;
+  this->shader_program_lin = 0;
+  this->shader_program_log = 0;
+  this->shader_program_triad = 0;
+  this->VBO = 0;
+  this->UBO = 0;
+  this->triad_VBO = 0;
 }
 
 GLuint Renderer::compile_shader(GLenum type, const char *path) {

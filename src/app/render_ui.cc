@@ -55,7 +55,7 @@ void renderUI(AppState* app) {
       ImGui::Checkbox("Log color scale", &app->log_scale);
       ImGui::BeginDisabled(app->log_scale);
       ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.4f);
-      ImGui::SliderFloat("Mass Clippping", &app->clip_factor, 0.000001f, 1.0f, "Value: %.6f", ImGuiSliderFlags_Logarithmic);
+      ImGui::SliderFloat("Mass Clipping", &app->clip_factor, 0.000001f, 100.0f, "Value: %.6f", ImGuiSliderFlags_Logarithmic);
       ImGui::PopItemWidth();
       ImGui::EndDisabled();
       if (app->log_scale) app->clip_factor = 1.0f;

@@ -3,8 +3,6 @@
 #include <SDL3/SDL.h>
 #include <glm/gtc/matrix_transform.hpp>
 
-template <typename T> int sgn(T val) { return (T(0) < val) - (val < T(0)); }
-
 Camera::Camera(glm::vec3 camera_position, glm::vec3 look_at, glm::vec3 up_vec)
     : cam_pos(std::move(camera_position)), look_at(std::move(look_at)),
       up_vector(std::move(up_vec)) {
@@ -32,16 +30,19 @@ void Camera::update_drag(const glm::vec2 &mouse_pos,
   angle.x = (prev_mouse_pos.x - mouse_pos.x) * delta.x;
   angle.y = (prev_mouse_pos.y - mouse_pos.y) * delta.y;
 
-  float cosine_angle = glm::dot(get_view_direction(), up_vector);
-  if (cosine_angle * sgn(angle.y) > 0.99f) {
-    angle.y = 0;
-  }
+  const float elevation = std::asin(
+      glm::clamp(glm::dot(get_view_direction(), up_vector), -1.0f, 1.0f));
+  const float max_elevation = std::asin(0.99f);
+  angle.y = glm::clamp(angle.y, std::min(-max_elevation - elevation, 0.0f),
+                       std::max(max_elevation - elevation, 0.0f));
 
   glm::mat4x4 rotation_matrix_x(1.0f);
   glm::mat4x4 rotation_matrix_y(1.0f);
 
   rotation_matrix_x = glm::rotate(rotation_matrix_x, angle.x, up_vector);
-  rotation_matrix_y = glm::rotate(rotation_matrix_y, angle.y, get_right_vec());
+  const glm::vec3 right_vec =
+      glm::vec3(rotation_matrix_x * glm::vec4(get_right_vec(), 0.0f));
+  rotation_matrix_y = glm::rotate(rotation_matrix_y, angle.y, right_vec);
 
   glm::vec4 position(get_cam_pos().x, get_cam_pos().y, get_cam_pos().z, 1);
   glm::vec4 pivot(get_LookAt().x, get_LookAt().y, get_LookAt().z, 1);
@@ -78,9 +79,9 @@ void Camera::update_zoom(float scroll_offset) {
   float new_distance = distance - zoom_amount;
 
   const float min_zoom_distance = 3.0f;
-  if (new_distance < min_zoom_distance) {
-    new_distance = min_zoom_distance;
-  }
+  const float max_zoom_distance = 10.0f * glm::length(look_at_pos);
+  new_distance =
+      glm::clamp(new_distance, min_zoom_distance, max_zoom_distance);
 
   glm::vec3 new_position = look_at_pos - view_dir * new_distance;
   set_camera_view(new_position);
@@ -99,7 +100,9 @@ void Camera::update_view_matrix() {
 
 glm::mat4x4 Camera::get_view_matrix() const { return view_matrix; }
 glm::mat4x4 Camera::get_projection_matrix(float aspect_ratio) const {
-  return glm::perspective(glm::radians(45.0f), aspect_ratio, 0.1f, 1000.0f);
+  const float far_plane =
+      glm::distance(cam_pos, look_at) + 2.0f * glm::length(look_at);
+  return glm::perspective(glm::radians(45.0f), aspect_ratio, 0.1f, far_plane);
 }
 glm::mat4x4 Camera::get_model_matrix() const { return glm::mat4x4(1.0f); }
 glm::vec3 Camera::get_cam_pos() const { return cam_pos; }

@@ -2,6 +2,11 @@
 #include "renderer.hh"
 #include "parallel_utils.hh"
 
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <filesystem>
 #include <stdexcept>
@@ -18,6 +23,54 @@ std::filesystem::path fft_wisdom_file() {
   SDL_free(pref_path);
   return wisdom_file;
 }
+
+DensityLimits compute_density_limits(
+    const std::vector<float, fftwf_allocator<float>> &density) {
+  constexpr std::size_t BIN_COUNT = 4096;
+  constexpr int BIN_SHIFT = 19;
+  constexpr std::size_t TARGET_SAMPLES = 262144;
+  constexpr float DENSITY_FLOOR = 0.0001f;
+  constexpr double LOG_LOW_FRACTION = 0.01;
+  constexpr double LOG_HIGH_FRACTION = 0.995;
+  constexpr double LINEAR_HIGH_FRACTION = 0.95;
+
+  auto [minimum, maximum] = minmax_vec_elems(density);
+
+  std::array<double, BIN_COUNT> histogram{};
+  double total = 0.0;
+  const std::size_t stride = (density.size() / TARGET_SAMPLES) | 1;
+  for (std::size_t i = 0; i < density.size(); i += stride) {
+    const float value = std::max(density[i], DENSITY_FLOOR);
+    histogram[std::bit_cast<std::uint32_t>(value) >> BIN_SHIFT] += density[i];
+    total += density[i];
+  }
+
+  if (total <= 0.0) {
+    return {minimum, maximum, minimum, maximum};
+  }
+
+  const auto percentile = [&histogram, total, maximum](double fraction) {
+    const auto bin_edge = [](std::uint32_t bin) {
+      return std::bit_cast<float>(bin << BIN_SHIFT);
+    };
+    const double target = fraction * total;
+    double cumulative = 0.0;
+    for (std::uint32_t bin = 0; bin < BIN_COUNT; bin++) {
+      if (histogram[bin] > 0.0 && cumulative + histogram[bin] >= target) {
+        const float position =
+            static_cast<float>((target - cumulative) / histogram[bin]);
+        return std::lerp(bin_edge(bin), bin_edge(bin + 1), position);
+      }
+      cumulative += histogram[bin];
+    }
+    return maximum;
+  };
+
+  return {percentile(LOG_LOW_FRACTION),
+          percentile(LOG_HIGH_FRACTION),
+          minimum,
+          std::min(percentile(LINEAR_HIGH_FRACTION), maximum)};
+}
 }
 
 Renderer::Renderer()
@@ -27,8 +80,7 @@ Renderer::Renderer()
     numbods(0),
     numgrid(0),
     gridlen(0.0f),
-    mass_min(0.0f),
-    mass_max(0.0f),
+    density_limits{},
     shader_program_log(0),
     shader_program_lin(0),
     shader_program_triad(0),
@@ -61,10 +113,8 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
 
   this->simulator->initialize_simulation(RSHIFT, NSTEPS, NBODS, NGRID, GMAX);
 
-  auto [mass_minimum, mass_maximum] =
-      minmax_vec_elems(this->simulator->get_mass_density_ref());
-  this->mass_min = mass_minimum;
-  this->mass_max = mass_maximum;
+  this->density_limits =
+      compute_density_limits(this->simulator->get_mass_density_ref());
 
   // Generate buffers
   glGenVertexArrays(1, &this->VAO);
@@ -173,11 +223,9 @@ void Renderer::update(float evolution_speed, bool reverse_time) {
     // Get redshift at current time
     this->current_redshift = this->simulator->get_redshift();
 
-    // Get density min and max
-    auto [mass_minimum, mass_maximum] =
-      minmax_vec_elems(this->simulator->get_mass_density_ref());
-    this->mass_min = mass_minimum;
-    this->mass_max = mass_maximum;
+    // Get density color scale limits
+    this->density_limits =
+      compute_density_limits(this->simulator->get_mass_density_ref());
 
     // Bind new density data to texture buffer
     glBindTexture(GL_TEXTURE_3D, this->texture_3D);
@@ -204,7 +252,11 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
   glUseProgram(log_scale ? this->shader_program_log : this->shader_program_lin);
 
   // Clipping factor
-  float clipped_mass_max = this->mass_max * mass_clip_factor;
+  const float density_min = log_scale ? this->density_limits.log_min
+                                      : this->density_limits.linear_min;
+  const float density_max = log_scale ? this->density_limits.log_max
+                                      : this->density_limits.linear_max;
+  float clipped_mass_max = density_max * mass_clip_factor;
 
   // Update UBO data
   glBindBuffer(GL_UNIFORM_BUFFER, this->UBO);
@@ -219,7 +271,7 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
   glm::vec3 grid_size(this->gridlen, this->gridlen, this->gridlen);
   glUniform3fv(u.grid_origin, 1, glm::value_ptr(grid_origin));
   glUniform3fv(u.grid_size, 1, glm::value_ptr(grid_size));
-  glUniform1f(u.density_min, this->mass_min);
+  glUniform1f(u.density_min, density_min);
   glUniform1f(u.density_max, clipped_mass_max);
 
   // Bind textures

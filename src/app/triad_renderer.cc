@@ -1,6 +1,8 @@
 
 #include "renderer.hh"
 
+#include <SDL3/SDL.h>
+
 void Renderer::generate_triad(float GMAX) {
 
 	// Generate and store view matrix for triad viewport
@@ -8,16 +10,27 @@ void Renderer::generate_triad(float GMAX) {
 
   // Pack triad vertex position and color together
   // x is red, y is green, z is blue
-	std::vector<float> triad_data = {
-	0.f, 0.f, 0.f,         1.f, 0.f, 0.f,
-	-0.1f*GMAX, 0.f, 0.f,  1.f, 0.f, 0.f,
+  const float arm_length = 0.1f * GMAX;
+  const float half_width = 0.0025f * GMAX;
+  const glm::vec3 tips[3] = {
+      {-arm_length, 0.f, 0.f}, {0.f, arm_length, 0.f}, {0.f, 0.f, -arm_length}};
+  const int box_corners[36] = {
+      0, 1, 3, 0, 3, 2,  4, 5, 7, 4, 7, 6,  0, 1, 5, 0, 5, 4,
+      2, 3, 7, 2, 7, 6,  0, 2, 6, 0, 6, 4,  1, 3, 7, 1, 7, 5};
 
-	0.f, 0.f, 0.f,         0.f, 1.f, 0.f,
-	0.f, 0.1f*GMAX, 0.f,   0.f, 1.f, 0.f,
-
-	0.f, 0.f, 0.f,         0.f, 0.f, 1.f,
-	0.f, 0.f, -0.1f*GMAX,  0.f, 0.f, 1.f
-	};
+  std::vector<float> triad_data;
+  for (int axis = 0; axis < 3; axis++) {
+    const glm::vec3 low = glm::min(tips[axis], glm::vec3(-half_width));
+    const glm::vec3 high = glm::max(tips[axis], glm::vec3(half_width));
+    for (int corner : box_corners) {
+      for (int i = 0; i < 3; i++) {
+        triad_data.push_back((corner >> i) & 1 ? high[i] : low[i]);
+      }
+      for (int i = 0; i < 3; i++) {
+        triad_data.push_back(i == axis ? 1.f : 0.f);
+      }
+    }
+  }
 
   glGenVertexArrays(1, &this->triad_VAO);
   glGenBuffers(1, &this->triad_VBO);
@@ -47,7 +60,9 @@ void Renderer::generate_triad(float GMAX) {
 void Renderer::display_triad() {
   
   // Small viewport in corner
-  glViewport(0, 0, 100, 100);
+  const int size = static_cast<int>(
+      100.0f * SDL_GetWindowPixelDensity(SDL_GL_GetCurrentWindow()));
+  glViewport(0, 0, size, size);
 
   // Use triad shader
   glUseProgram(shader_program_triad);
@@ -68,8 +83,7 @@ void Renderer::display_triad() {
 
   // Draw triad
   glBindVertexArray(this->triad_VAO);
-  glLineWidth(3.0f);
-  glDrawArrays(GL_LINES, 0, 6);
+  glDrawArrays(GL_TRIANGLES, 0, 108);
   glBindVertexArray(0);
 }
 

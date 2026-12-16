@@ -22,6 +22,13 @@ struct DensityUniforms {
   GLint color_texture;
 };
 
+struct DensityLimits {
+  float log_min;
+  float log_max;
+  float linear_min;
+  float linear_max;
+};
+
 class Renderer {
 public:
   Renderer();
@@ -44,8 +51,7 @@ private:
   int numbods;
   int numgrid;
   float gridlen;
-  float mass_min;
-  float mass_max;
+  DensityLimits density_limits;
   std::vector<glm::vec3> color_map;
   GLuint shader_program_log;
   GLuint shader_program_lin;

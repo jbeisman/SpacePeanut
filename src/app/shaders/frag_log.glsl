@@ -22,6 +22,8 @@ void main() {
     float logDensityMax = log(max(density_max, 0.0001));
     float normalizedDensity = (logDensity - logDensityMin) / (logDensityMax - logDensityMin);
     normalizedDensity = clamp(normalizedDensity, 0.0, 1.0);
-    vec3 color = texture(colorMapTexture, normalizedDensity).rgb;
+    float paletteSize = float(textureSize(colorMapTexture, 0));
+    float paletteCoord = (normalizedDensity * (paletteSize - 1.0) + 0.5) / paletteSize;
+    vec3 color = texture(colorMapTexture, paletteCoord).rgb;
     FragColor = vec4(color, 1.0);
 }

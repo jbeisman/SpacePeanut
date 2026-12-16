@@ -9,7 +9,6 @@ add_subdirectory(particle_sort)
 set(PM_CC_FILES
 	initial_conditions.cc
 	particle_mesh_system.cc
-	time_logger.cc
 )
 
 # List of public header files

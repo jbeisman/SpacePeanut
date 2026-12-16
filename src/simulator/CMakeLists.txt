@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.23 FATAL_ERROR)
 
 # List of source files
 set(SIM_CC_FILES
-	get_input.cc
 	simulator.cc
 	space_time.cc
 )

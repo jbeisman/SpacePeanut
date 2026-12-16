@@ -16,7 +16,7 @@ public:
   using size_type = std::size_t;
   fftwf_allocator() noexcept = default;
   template <typename U> fftwf_allocator(const fftwf_allocator<U> &) noexcept {}
-  void deallocate(T *p, size_type n) noexcept { fftwf_free(p); }
+  void deallocate(T *p, size_type) noexcept { fftwf_free(p); }
   T *allocate(size_type N) {
     if (N > std::numeric_limits<size_type>::max() / sizeof(T)) {
       throw std::bad_alloc();

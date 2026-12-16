@@ -23,10 +23,6 @@
 #include <SDL3/SDL_opengl.h>
 #endif
 
-#ifdef __EMSCRIPTEN__
-#include "../libs/emscripten/emscripten_mainloop_stub.h"
-#endif
-
 class AppState {
 public:
   AppState();

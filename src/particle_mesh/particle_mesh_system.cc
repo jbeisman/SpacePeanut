@@ -58,39 +58,27 @@ void ParticleMeshSystem::integrate_timestep(const float dt, const double time, f
   float const_factor = speed * half_dt / compute_H(time_scale);
 
   // Update velocity to time t + dt/2 using time t acceleration
-  timer.start("update_particle_velocity");
   update_particle(const_factor, pAcc, pVel);
-  timer.end("update_particle_velocity");
 
   // Update position to time t + dt using time t + dt/2 velocity
   time_scale = std::exp(time + half_dt);
   const_factor = dt / (compute_H(time_scale) * time_scale * time_scale);
-  timer.start("update_particle_position");
   update_particle(const_factor, pVel, pPos);
-  timer.end("update_particle_position");
 
   // Enforce periodic boundary conditions
-  timer.start("enforce_periodic_boundary_conditions");
   enforce_periodic_boundary_conditions(grid.GMAX, pPos);
-  timer.end("enforce_periodic_boundary_conditions");
 
   if (++steps_since_sort >= SORT_INTERVAL || resort_pending) {
-    timer.start("sort_particles");
     sort_particles();
-    timer.end("sort_particles");
   }
 
   // Calculate particle accelerations at time t + dt using positions at time t + dt
   time_scale = std::exp(time + dt);
-  timer.start("get_acceleration");
   get_acceleration(time_scale);
-  timer.end("get_acceleration");
 
   // Update velocity to time t + dt using time t + dt acceleration
   const_factor = speed * half_dt / compute_H(time_scale);
-  timer.start("update_particle_velocity");
   update_particle(const_factor, pAcc, pVel);
-  timer.end("update_particle_velocity");
 }
 
 void ParticleMeshSystem::sort_particles() {
@@ -101,9 +89,7 @@ void ParticleMeshSystem::sort_particles() {
 }
 
 void ParticleMeshSystem::get_acceleration(const float time_scale) {
-  timer.start("compute_grid_mass_distribution");
   const int slabs = compute_grid_mass_distribution(grid, pPos, gMass);
-  timer.end("compute_grid_mass_distribution", false);
   if (slab_baseline_pending) {
     sorted_slabs = slabs;
     slab_baseline_pending = false;
@@ -115,15 +101,9 @@ void ParticleMeshSystem::get_acceleration(const float time_scale) {
     if (slabs > sorted_slabs + extra_limit) resort_pending = true;
   }
 
-  timer.start("compute_grid_potential");
   compute_grid_potential(grid, fft_plans.get(), time_scale, fMass, gPot);
-  timer.end("compute_grid_potential", false);
 
-  timer.start("compute_grid_acceleration");
   compute_grid_acceleration(grid, gPot, gAcc);
-  timer.end("compute_grid_acceleration", false);
 
-  timer.start("compute_particle_acceleration");
   compute_particle_acceleration(pPos, gAcc, pAcc);
-  timer.end("compute_particle_acceleration", false);
 }

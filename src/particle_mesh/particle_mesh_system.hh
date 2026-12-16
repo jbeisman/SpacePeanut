@@ -7,7 +7,6 @@
 #include "grid_utils.hh"
 #include "initial_conditions.hh"
 #include "particle_sort.hh"
-#include "time_logger.hh"
 #include <array>
 #include <vector>
 
@@ -19,7 +18,6 @@ public:
   void initialize_system(const float time_scale, const InitOptions &options);
   void integrate_timestep(const float dt, const double time, float speed=1.0f);
 
-  TimeLogger timer;                                 // timer to log performance data
   std::vector<std::array<float, 3>> pPos;           // particle positions
   std::vector<std::array<float, 3>> pVel;           // particle velocities
   std::vector<std::array<float, 3>> pAcc;           // particle accelerations

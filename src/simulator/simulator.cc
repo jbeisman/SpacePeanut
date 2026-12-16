@@ -1,7 +1,6 @@
 
 #include "simulator.hh"
 #include "fftw3f_util.hh"
-#include "get_input.hh"
 #include <fstream>
 #include <iomanip>
 #include <iostream>

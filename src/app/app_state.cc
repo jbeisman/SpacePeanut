@@ -6,6 +6,9 @@
 
 AppState::AppState() {
 	renderer = std::make_unique<Renderer>();
+}
+
+void AppState::startWorker() {
 	worker = std::make_unique<SimulationWorker>();
 }
 

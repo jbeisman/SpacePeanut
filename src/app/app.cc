@@ -114,6 +114,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int, char *[]) {
     return SDL_APP_FAILURE;
   }
 
+  app->startWorker();
+
   return SDL_APP_CONTINUE;
 }
 

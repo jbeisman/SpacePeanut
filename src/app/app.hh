@@ -28,6 +28,8 @@ public:
   AppState();
   ~AppState() = default;
 
+  void startWorker();
+
   // Simulation and rendering control functions
   void initializeSimulation();
   void pollSimulation();

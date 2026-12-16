@@ -74,9 +74,9 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
   glBindTexture(GL_TEXTURE_3D, this->texture_3D);
 
   // Set texture parameters
-  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
-  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
-  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_BORDER);
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_REPEAT);
   glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
@@ -136,13 +136,20 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
                         0);
 
   // Get uniform locations and store them for later
-  this->grid_origin_loc = glGetUniformLocation(this->shader_program_log, "grid_origin");
-  this->grid_size_loc = glGetUniformLocation(this->shader_program_log, "grid_size");
-  this->density_min_loc = glGetUniformLocation(this->shader_program_log, "density_min");
-  this->density_max_loc = glGetUniformLocation(this->shader_program_log, "density_max");
-  this->density_texture_loc = glGetUniformLocation(this->shader_program_log, "densityTexture");
-  this->color_texture_loc = glGetUniformLocation(this->shader_program_log, "colorMapTexture");
+  this->uniforms_log = get_density_uniforms(this->shader_program_log);
+  this->uniforms_lin = get_density_uniforms(this->shader_program_lin);
 
+}
+
+DensityUniforms Renderer::get_density_uniforms(GLuint program) {
+  DensityUniforms u;
+  u.grid_origin = glGetUniformLocation(program, "grid_origin");
+  u.grid_size = glGetUniformLocation(program, "grid_size");
+  u.density_min = glGetUniformLocation(program, "density_min");
+  u.density_max = glGetUniformLocation(program, "density_max");
+  u.density_texture = glGetUniformLocation(program, "densityTexture");
+  u.color_texture = glGetUniformLocation(program, "colorMapTexture");
+  return u;
 }
 
 void Renderer::update(float evolution_speed, bool reverse_time) {
@@ -179,11 +186,8 @@ void Renderer::change_color(Color::ColorType color) {
 
 void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scale) {
 
-  if (log_scale) {
-    glUseProgram(this->shader_program_log);
-  } else {
-    glUseProgram(this->shader_program_lin);
-  }
+  const DensityUniforms &u = log_scale ? this->uniforms_log : this->uniforms_lin;
+  glUseProgram(log_scale ? this->shader_program_log : this->shader_program_lin);
 
   // Clipping factor
   float clipped_mass_max = this->mass_max * mass_clip_factor;
@@ -199,19 +203,19 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
   // Grid parameters
   glm::vec3 grid_origin(0.0f, 0.0f, 0.0f);
   glm::vec3 grid_size(this->gridlen, this->gridlen, this->gridlen);
-  glUniform3fv(this->grid_origin_loc, 1,glm::value_ptr(grid_origin));
-  glUniform3fv(this->grid_size_loc, 1, glm::value_ptr(grid_size));
-  glUniform1f(this->density_min_loc, this->mass_min);
-  glUniform1f(this->density_max_loc, clipped_mass_max);
+  glUniform3fv(u.grid_origin, 1, glm::value_ptr(grid_origin));
+  glUniform3fv(u.grid_size, 1, glm::value_ptr(grid_size));
+  glUniform1f(u.density_min, this->mass_min);
+  glUniform1f(u.density_max, clipped_mass_max);
 
   // Bind textures
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_3D, this->texture_3D);
-  glUniform1i(this->density_texture_loc, 0);
+  glUniform1i(u.density_texture, 0);
 
   glActiveTexture(GL_TEXTURE1);
   glBindTexture(GL_TEXTURE_1D, this->texture_color);
-  glUniform1i(this->color_texture_loc, 1);
+  glUniform1i(u.color_texture, 1);
 
   // Bind VAO and draw
   glBindVertexArray(this->VAO);

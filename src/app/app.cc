@@ -148,7 +148,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *ev) {
 
       if (!io.WantCaptureMouse) {
         int w, h;
-        SDL_GetWindowSizeInPixels(app->window_ptr, &w, &h);
+        SDL_GetWindowSize(app->window_ptr, &w, &h);
         app->dragUpdate(glm::vec2(ev->motion.x, ev->motion.y), glm::vec2(w, h));
       }
     }

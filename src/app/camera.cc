@@ -33,8 +33,8 @@ void Camera::update_drag(const glm::vec2 &mouse_pos,
   angle.y = (prev_mouse_pos.y - mouse_pos.y) * delta.y;
 
   float cosine_angle = glm::dot(get_view_direction(), up_vector);
-  if (cosine_angle * sgn(delta.y) > 0.99f) {
-    delta.y = 0;
+  if (cosine_angle * sgn(angle.y) > 0.99f) {
+    angle.y = 0;
   }
 
   glm::mat4x4 rotation_matrix_x(1.0f);

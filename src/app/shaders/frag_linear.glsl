@@ -16,7 +16,7 @@ out vec4 FragColor;
 void main() {
 
     vec3 texCoord = (vPos - grid_origin) / grid_size;
-    float density = texture(densityTexture, texCoord).r;
+    float density = texture(densityTexture, texCoord.zyx).r;
     float normalizedDensity = (density - density_min) / (density_max - density_min);
     normalizedDensity = clamp(normalizedDensity, 0.0, 1.0);
     vec3 color = texture(colorMapTexture, normalizedDensity).rgb;

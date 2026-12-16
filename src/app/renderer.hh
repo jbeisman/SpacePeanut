@@ -13,6 +13,15 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+struct DensityUniforms {
+  GLint grid_origin;
+  GLint grid_size;
+  GLint density_min;
+  GLint density_max;
+  GLint density_texture;
+  GLint color_texture;
+};
+
 class Renderer {
 public:
   Renderer();
@@ -29,6 +38,7 @@ private:
   void display_triad();
   GLuint compile_shader(GLenum type, const char *path);
   GLuint create_shader_program(const char *vertexPath, const char *fragmentPath);
+  static DensityUniforms get_density_uniforms(GLuint program);
   std::unique_ptr<ParticleMeshSimulator> simulator;
   int numbods;
   int numgrid;
@@ -46,11 +56,7 @@ private:
   GLuint UBO;
   GLuint triad_VAO;
   GLuint triad_VBO;
-  GLuint grid_origin_loc;
-  GLuint grid_size_loc;
-  GLuint density_min_loc;
-  GLuint density_max_loc;
-  GLuint density_texture_loc;
-  GLuint color_texture_loc;
+  DensityUniforms uniforms_log;
+  DensityUniforms uniforms_lin;
   glm::mat4 triad_view_matrix;
 };

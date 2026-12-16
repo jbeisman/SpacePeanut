@@ -9,6 +9,7 @@ enum class InitMethod { Zeldovich, UniformRandom };
 struct InitOptions {
   InitMethod method = InitMethod::Zeldovich;
   std::uint32_t seed = 1;
+  bool add_noise = true;
 };
 
 int particle_count(int requested, InitMethod method);

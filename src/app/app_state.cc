@@ -16,7 +16,7 @@ void AppState::initializeSimulation() {
 	this->error_message.clear();
 	this->sim_initializing = true;
 	this->sim_generation = this->worker->initialize({this->rshift, this->nsteps, particles, this->ngrid, this->gmax,
-		{this->init_method, static_cast<std::uint32_t>(init_seed)}});
+		{this->init_method, static_cast<std::uint32_t>(init_seed), this->zeldovich_noise}});
 }
 
 void AppState::pollSimulation() {

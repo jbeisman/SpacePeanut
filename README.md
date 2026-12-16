@@ -5,7 +5,7 @@ SpacePeanut is a toy cosmology simulator with an Imgui UI and an OpenGL renderer
 ## Features:
 - Arcball camera
 - Input and control UI
-- Zel'dovich or uniform random initial conditions, reproducible from a seed
+- Zel'dovich (with optional noise added to the lattice) or uniform random initial conditions, reproducible from a seed
 - Built-in renderer that uses grid mass density to color particles
 - Dynamic color palette
 

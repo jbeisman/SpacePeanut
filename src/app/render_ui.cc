@@ -1,6 +1,7 @@
 
 #include "app.hh"
 #include "fftw3f_util.hh"
+#include <algorithm>
 #include <array>
 #include <string>
 #include <numbers>
@@ -44,15 +45,19 @@ void renderUI(AppState* app) {
         app->init_method = init_values[app->init_selector];
       }
 
-      if (ImGui::Checkbox("##use_seed", &app->use_seed) && app->use_seed && app->used_seed) {
+      if (app->init_method == InitMethod::Zeldovich) {
+        ImGui::Checkbox("Add noise", &app->zeldovich_noise);
+      }
+
+      if (ImGui::Checkbox("Fixed seed", &app->use_seed) && app->use_seed && app->used_seed) {
         app->seed = *app->used_seed;
       }
       ImGui::SameLine();
       ImGui::BeginDisabled(!app->use_seed);
-      ImGui::SetNextItemWidth(ImGui::GetWindowWidth() * 0.4f - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+      ImGui::SetNextItemWidth(std::max(ImGui::GetWindowWidth() * 0.4f - (ImGui::GetCursorPosX() - ImGui::GetCursorStartPos().x), ImGui::GetFontSize() * 4.0f));
       int shown_seed = app->use_seed ? app->seed : app->used_seed.value_or(0);
       const char *seed_format = app->use_seed || app->used_seed ? "%d" : "";
-      if (ImGui::InputScalar("Fixed seed", ImGuiDataType_S32, &shown_seed, nullptr, nullptr, seed_format)) {
+      if (ImGui::InputScalar("##seed", ImGuiDataType_S32, &shown_seed, nullptr, nullptr, seed_format)) {
         app->seed = shown_seed;
       }
       ImGui::EndDisabled();

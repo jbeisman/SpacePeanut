@@ -54,6 +54,7 @@ public:
   double rshift{50.0};
   int nsteps{1000};
   InitMethod init_method{InitMethod::Zeldovich};
+  bool zeldovich_noise{true};
   bool use_seed{false};
   int seed{1};
   std::optional<int> used_seed;

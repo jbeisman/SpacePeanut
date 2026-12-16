@@ -131,7 +131,7 @@ void initialize_random(std::vector<std::array<float, 3>> &Vec,
 void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
                           std::vector<std::array<float, 3>> &pVel,
                           const float box_length, const float a,
-                          const std::uint32_t seed) {
+                          const std::uint32_t seed, const bool jitter) {
   const int n = lattice_side(pPos.size());
   const int nh = n / 2 + 1;
   const std::size_t nreal = static_cast<std::size_t>(n) * n * n;
@@ -214,14 +214,15 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
   std::seed_seq sequence{seed, 2u};
   std::mt19937 generator(sequence);
   const float radius = JITTER_RADIUS_SPACINGS * spacing;
-  std::uniform_real_distribution<float> jitter(-radius, radius);
+  std::uniform_real_distribution<float> offset(-radius, radius);
   std::size_t p = 0;
   for (int i = 0; i < n; ++i) {
     for (int j = 0; j < n; ++j) {
       for (int k = 0; k < n; ++k, ++p) {
         const std::array<int, 3> cell = {i, j, k};
         for (int axis = 0; axis < 3; ++axis) {
-          const float x = (cell[axis] + 0.5f) * spacing + jitter(generator) +
+          const float x = (cell[axis] + 0.5f) * spacing +
+                          (jitter ? offset(generator) : 0.0f) +
                           pVel[p][axis];
           pPos[p][axis] = x - box_length * std::floor(x / box_length);
           pVel[p][axis] *= velocity_factor;
@@ -244,7 +245,8 @@ void initialize_particles(std::vector<std::array<float, 3>> &pPos,
                           const float box_length, const float a,
                           const InitOptions &options) {
   if (options.method == InitMethod::Zeldovich) {
-    initialize_zeldovich(pPos, pVel, box_length, a, options.seed);
+    initialize_zeldovich(pPos, pVel, box_length, a, options.seed,
+                         options.add_noise);
     return;
   }
   initialize_random(pPos, 0.0f, box_length, options.seed, 0);

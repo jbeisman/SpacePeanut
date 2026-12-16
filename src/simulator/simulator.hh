@@ -4,11 +4,12 @@
 #include "particle_mesh_system.hh"
 #include "space_time.hh"
 #include <cmath>
+#include <filesystem>
 
 class ParticleMeshSimulator {
 
 public:
-  ParticleMeshSimulator();
+  explicit ParticleMeshSimulator(const std::filesystem::path &fft_wisdom_file = {});
   ~ParticleMeshSimulator();
   void initialize_simulation(const double redshift, const int ntimesteps,
                              const int nbods, const int ngrid,

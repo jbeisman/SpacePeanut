@@ -18,13 +18,16 @@ void compute_grid_mass_distribution_par(
 
 void compute_grid_potential_par(
     const int NG, const int NGH, const float kfac,
-    const std::vector<std::array<short int, 3>> &fft_i, fftwf_complex *fMass) {
-  std::for_each(std::execution::par_unseq, fft_i.begin(), fft_i.end(),
-                [NG, NGH, kfac, fMass](const auto &ijk) {
-                  auto [i, j, k] = ijk;
-                  kernel_grid_potential(NG, NGH, kfac, static_cast<int>(i),
-                                        static_cast<int>(j),
-                                        static_cast<int>(k), fMass);
+    fftwf_complex *fMass) {
+  std::vector<int> rows(NG * NG);
+  std::iota(rows.begin(), rows.end(), 0);
+  std::for_each(std::execution::par_unseq, rows.begin(), rows.end(),
+                [NG, NGH, kfac, fMass](int ij) {
+                  const int i = ij / NG;
+                  const int j = ij % NG;
+                  for (int k = 0; k < NGH; ++k) {
+                    kernel_grid_potential(NG, NGH, kfac, i, j, k, fMass);
+                  }
                 });
 }
 

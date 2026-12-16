@@ -24,7 +24,7 @@ void compute_grid_mass_distribution(
 
 void compute_grid_potential(
     const GridConst &grid, const fft_util::Plans *fft_plans,
-    const float time_scale, const std::vector<std::array<short int, 3>> &fft_i,
+    const float time_scale,
     std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> &fMass,
     std::vector<float, fftwf_allocator<float>> &gPot);
 

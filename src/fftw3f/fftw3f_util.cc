@@ -10,9 +10,17 @@ int get_max_threads() { return std::thread::hardware_concurrency(); }
 int get_max_threads() { return omp_get_max_threads(); }
 #endif
 
-void fft_util::init_fftw3f() {
+namespace {
+std::filesystem::path wisdom_file;
+}
+
+void fft_util::init_fftw3f(const std::filesystem::path &wisdom_path) {
   fftwf_init_threads();
   fftwf_plan_with_nthreads(get_max_threads());
+  wisdom_file = wisdom_path;
+  if (!wisdom_file.empty()) {
+    fftwf_import_wisdom_from_filename(wisdom_file.c_str());
+  }
 }
 
 void fft_util::cleanup_fftw3f() {
@@ -28,17 +36,21 @@ fft_util::create_plans(const int NGRID, float *mass, float *potential,
                        fftwf_complex *mass_fft) {
 
   fftwf_plan r2c_plan =
-      fftwf_plan_dft_r2c_3d(NGRID, NGRID, NGRID, mass, mass_fft, FFTW_ESTIMATE);
+      fftwf_plan_dft_r2c_3d(NGRID, NGRID, NGRID, mass, mass_fft, FFTW_MEASURE);
 
   if (!r2c_plan) {
     throw std::runtime_error("Failed to initialize FFTW float R2C plan.");
   }
 
   fftwf_plan c2r_plan =
-      fftwf_plan_dft_c2r_3d(NGRID, NGRID, NGRID, mass_fft, potential, FFTW_ESTIMATE);
+      fftwf_plan_dft_c2r_3d(NGRID, NGRID, NGRID, mass_fft, potential, FFTW_MEASURE);
 
   if (!c2r_plan) {
     throw std::runtime_error("Failed to initialize FFTW float C2R plan.");
+  }
+
+  if (!wisdom_file.empty()) {
+    fftwf_export_wisdom_to_filename(wisdom_file.c_str());
   }
 
   return std::make_unique<fft_util::Plans>(r2c_plan, c2r_plan);

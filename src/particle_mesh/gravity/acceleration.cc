@@ -20,7 +20,7 @@ void compute_grid_mass_distribution(
 
 void compute_grid_potential(
     const GridConst &grid, const fft_util::Plans *fft_plans,
-    const float time_scale, const std::vector<std::array<short int, 3>> &fft_i,
+    const float time_scale,
     std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> &fMass,
     std::vector<float, fftwf_allocator<float>> &gPot) {
   const int NG = grid.NGRID;
@@ -32,7 +32,7 @@ void compute_grid_potential(
   // Compute potential field by solving Poisson's equation in Fourier space
   float kfac = G() / time_scale;
   kfac /= std::numbers::pi_v<float> * std::numbers::pi_v<float> * 4.0f / (grid.GMAX * grid.GMAX);
-  compute_grid_potential_par(NG, NGH, kfac, fft_i, reinterpret_cast<fftwf_complex *>(fMass.data()));
+  compute_grid_potential_par(NG, NGH, kfac, reinterpret_cast<fftwf_complex *>(fMass.data()));
 
   // Transform potential field to real space with inverse DFT
   fftwf_execute(fft_plans->c2r_plan);

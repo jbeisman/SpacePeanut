@@ -16,7 +16,7 @@ void compute_grid_mass_distribution_par(
 
 void compute_grid_potential_par(
     const int NG, const int NGH, const float kfac,
-    const std::vector<std::array<short int, 3>> &fft_i, fftwf_complex *fMass) {
+    fftwf_complex *fMass) {
 #pragma omp parallel for
   for (int i = 0; i < NG; ++i) {
     for (int j = 0; j < NG; ++j) {

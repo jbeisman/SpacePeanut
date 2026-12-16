@@ -22,7 +22,6 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
   gPot = std::vector<float, fftwf_allocator<float>>(ngrid * ngrid * ngrid);
   gMass = std::vector<float, fftwf_allocator<float>>(ngrid * ngrid * ngrid);
   fMass = std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>>(ngrid * ngrid * (ngrid / 2 + 1));
-  fft_i = std::vector<std::array<short int, 3>>(ngrid * ngrid * (ngrid / 2 + 1));
   grid = GridConst(ngrid, gridlength);
 }
 
@@ -38,20 +37,6 @@ void ParticleMeshSystem::initialize_system(const float vmin, const float vmax,
   // Set random position and velocity perturbation
   initialize_random(pPos, 0.0f, grid.GMAX);
   initialize_random(pVel, vmin, vmax);
-
-  // Set pre-formed triplets for iterating with std parallel
-  for (short int i = 0; i < grid.NGRID; ++i) {
-    for (short int j = 0; j < grid.NGRID; ++j) {
-
-      // fft index (NGRID * NGRID * NGRID_HALF)
-      for (short int k = 0; k < grid.NGRID_HALF; ++k) {
-        int idx = i * grid.NGRID * grid.NGRID_HALF + j * grid.NGRID_HALF + k;
-        fft_i[idx][0] = i;
-        fft_i[idx][1] = j;
-        fft_i[idx][2] = k;
-      }
-    }
-  }
 
   // enforce periodic boundaries and get initial acceleration
   enforce_periodic_boundary_conditions(grid.GMAX, pPos);
@@ -103,8 +88,7 @@ void ParticleMeshSystem::get_acceleration(const float time_scale) {
   timer.end("compute_grid_mass_distribution", false);
 
   timer.start("compute_grid_potential");
-  compute_grid_potential(grid, fft_plans.get(), time_scale, fft_i,
-                         fMass, gPot);
+  compute_grid_potential(grid, fft_plans.get(), time_scale, fMass, gPot);
   timer.end("compute_grid_potential", false);
 
   timer.start("compute_grid_acceleration");

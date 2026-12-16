@@ -8,11 +8,22 @@
 
 #include <SDL3/SDL.h>
 
+namespace {
+std::filesystem::path fft_wisdom_file() {
+  char *pref_path = SDL_GetPrefPath("SpacePeanut", "SpacePeanut");
+  if (!pref_path) {
+    return {};
+  }
+  std::filesystem::path wisdom_file = std::filesystem::path(pref_path) / "fftwf_wisdom";
+  SDL_free(pref_path);
+  return wisdom_file;
+}
+}
 
 Renderer::Renderer()
   : camera(),
     current_redshift(0.0),
-    simulator(std::make_unique<ParticleMeshSimulator>()),
+    simulator(std::make_unique<ParticleMeshSimulator>(fft_wisdom_file())),
     numbods(0),
     numgrid(0),
     gridlen(0.0f),
@@ -227,7 +238,7 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
 
 void Renderer::reset_simulator() {
   this->simulator.reset();
-  this->simulator = std::make_unique<ParticleMeshSimulator>();
+  this->simulator = std::make_unique<ParticleMeshSimulator>(fft_wisdom_file());
 }
 
 Renderer::~Renderer() {

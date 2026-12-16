@@ -17,7 +17,7 @@ void compute_grid_mass_distribution_par(
 
 void compute_grid_potential_par(
     const int NG, const int NGH, const float kfac,
-    const std::vector<std::array<short int, 3>> &fft_i, fftwf_complex *fMass);
+    fftwf_complex *fMass);
 
 void compute_grid_acceleration_par(
     const int NG, const float CLEN,

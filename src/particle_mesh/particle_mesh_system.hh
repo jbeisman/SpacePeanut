@@ -27,9 +27,11 @@ public:
 private:
   // Calculate long-range acceleration using the PM method
   void get_acceleration(const float time_scale);
+  void sort_particles();
 
   std::vector<float, fftwf_allocator<float>> gPot;                  // grid gravitational potential
   std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> fMass; // fftw3 float32 complex type - used in DFTs
   std::unique_ptr<fft_util::Plans> fft_plans;                       // struct containing fftw3 plans
   GridConst grid;                                                   // grid metadata
+  int steps_since_sort = 0;
 };

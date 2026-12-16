@@ -1,6 +1,7 @@
 
 #include "acceleration_kernels.hh"
 #include "acceleration_par.hh"
+#include "parallel_utils.hh"
 #include <algorithm>
 #include <array>
 #include <execution>
@@ -10,10 +11,13 @@
 void compute_grid_mass_distribution_par(
     const float CVOL_INV, const std::vector<std::array<float, 3>> &pPos,
     float *gMD) {
-  std::for_each(std::execution::par_unseq, pPos.begin(), pPos.end(),
-                [CVOL_INV, gMD](const auto &pos) {
-                  kernel_grid_mass_CIC(CVOL_INV, pos, gMD);
-                });
+  const auto *pP = pPos.data();
+  parallel_for_chunks(pPos.size(), [CVOL_INV, pP, gMD](std::size_t b,
+                                                       std::size_t e) {
+    for (std::size_t p = b; p < e; ++p) {
+      kernel_grid_mass_CIC(CVOL_INV, pP[p], gMD);
+    }
+  });
 }
 
 void compute_grid_potential_par(
@@ -52,9 +56,11 @@ void compute_particle_acceleration_par(
     const std::vector<std::array<float, 3>> &gAcc,
     std::vector<std::array<float, 3>> &pAcc) {
   const auto *gA = gAcc.data();
-  std::transform(std::execution::par_unseq, pPos.begin(), pPos.end(),
-                 pAcc.begin(), pAcc.begin(), [gA](const auto &pos, auto &pA) {
-                   kernel_part_accel_CIC(pos, gA, pA);
-                   return pA;
-                 });
+  const auto *pP = pPos.data();
+  auto *pA = pAcc.data();
+  parallel_for_chunks(pPos.size(), [gA, pP, pA](std::size_t b, std::size_t e) {
+    for (std::size_t p = b; p < e; ++p) {
+      kernel_part_accel_CIC(pP[p], gA, pA[p]);
+    }
+  });
 }

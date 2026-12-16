@@ -6,7 +6,12 @@
 #include "periodic_boundary.hh"
 #include "utils.hh"
 #include "lambdaCDM.hh"
+#include "particle_sort.hh"
 #include <cmath>
+
+namespace {
+constexpr int SORT_INTERVAL = 100;
+}
 
 ParticleMeshSystem::ParticleMeshSystem(const int nbods, const int ngrid,
                                        const float gridlength) {
@@ -40,6 +45,7 @@ void ParticleMeshSystem::initialize_system(const float vmin, const float vmax,
 
   // enforce periodic boundaries and get initial acceleration
   enforce_periodic_boundary_conditions(grid.GMAX, pPos);
+  sort_particles();
   get_acceleration(time_scale);
 
   // scale_velocity
@@ -70,6 +76,12 @@ void ParticleMeshSystem::integrate_timestep(const float dt, float time, float sp
   enforce_periodic_boundary_conditions(grid.GMAX, pPos);
   timer.end("enforce_periodic_boundary_conditions");
 
+  if (++steps_since_sort >= SORT_INTERVAL) {
+    timer.start("sort_particles");
+    sort_particles();
+    timer.end("sort_particles");
+  }
+
   // Calculate particle accelerations at time t + dt using positions at time t + dt
   timer.start("get_acceleration");
   get_acceleration(time_scale);
@@ -80,6 +92,11 @@ void ParticleMeshSystem::integrate_timestep(const float dt, float time, float sp
   timer.start("update_particle_velocity");
   update_particle(const_factor, pAcc, pVel);
   timer.end("update_particle_velocity");
+}
+
+void ParticleMeshSystem::sort_particles() {
+  sort_particles_by_cell(grid.GMAX, grid.NGRID, pPos, pVel, pAcc);
+  steps_since_sort = 0;
 }
 
 void ParticleMeshSystem::get_acceleration(const float time_scale) {

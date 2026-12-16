@@ -30,3 +30,5 @@ endif()
 if(USE_OPENMP)
 	target_link_libraries(boundary_cond PRIVATE OpenMP::OpenMP_CXX)
 endif()
+
+target_link_libraries(boundary_cond PRIVATE par_utils)

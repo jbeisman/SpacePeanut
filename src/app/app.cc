@@ -106,7 +106,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
   ImGui_ImplOpenGL3_Init(glsl_version);
 
   // Initialize OpenGL extensions
-  glewInit();
+  GLenum glew_status = glewInit();
+  if (glew_status != GLEW_OK && glew_status != GLEW_ERROR_NO_GLX_DISPLAY) {
+    SDL_Log("Error: glewInit(): %s\n", glewGetErrorString(glew_status));
+    return SDL_APP_FAILURE;
+  }
 
   return SDL_APP_CONTINUE;
 }

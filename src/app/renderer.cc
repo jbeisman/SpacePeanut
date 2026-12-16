@@ -193,6 +193,7 @@ void Renderer::update(float evolution_speed, bool reverse_time) {
 
 void Renderer::change_color(Color::ColorType color) {
   this->color_map = getColormap(color);
+  glBindTexture(GL_TEXTURE_1D, this->texture_color);
   glTexImage1D(GL_TEXTURE_1D, 0, GL_RGB, this->color_map.size(), 0, GL_RGB,
                  GL_FLOAT, this->color_map.data());
 }

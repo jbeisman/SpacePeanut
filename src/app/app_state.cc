@@ -56,6 +56,7 @@ void AppState::pollSimulation() {
 
 void AppState::recordFrame() {
 	constexpr auto WINDOW = std::chrono::seconds(1);
+	constexpr auto REFRESH = std::chrono::milliseconds(500);
 
 	const bool counting_sim = this->sim_initialized && !this->pause_state;
 	const bool presented_new = !counting_sim || std::exchange(this->new_sim_frame, false);
@@ -76,6 +77,11 @@ void AppState::recordFrame() {
 		this->frames_per_second = 0.0f;
 		return;
 	}
+
+	if (this->frames_per_second > 0.0f && now - this->fps_updated_at < REFRESH) {
+		return;
+	}
+	this->fps_updated_at = now;
 
 	const std::chrono::duration<double> span = this->frame_times.back() - this->frame_times.front();
 	const std::chrono::duration<double> since_last = now - this->frame_times.back();

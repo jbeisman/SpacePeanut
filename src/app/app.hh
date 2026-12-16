@@ -93,6 +93,7 @@ private:
   std::deque<std::chrono::steady_clock::time_point> frame_times;
   bool new_sim_frame{false};
   bool counting_sim_frames{false};
+  std::chrono::steady_clock::time_point fps_updated_at;
 
   std::uint64_t sim_generation{0};
   std::unique_ptr<Renderer> renderer;

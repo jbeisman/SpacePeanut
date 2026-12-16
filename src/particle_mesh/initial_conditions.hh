@@ -16,7 +16,7 @@ struct InitOptions {
 int particle_count(int requested, InitMethod method);
 int adjacent_lattice_count(int requested, int direction);
 std::size_t estimate_init_bytes(int particles, int ngrid);
-int max_particle_count(std::size_t budget_bytes, int ngrid, InitMethod method);
+int max_particle_count(std::size_t budget_bytes, int ngrid);
 
 void initialize_particles(std::vector<std::array<float, 3>> &pPos,
                           std::vector<std::array<float, 3>> &pVel,

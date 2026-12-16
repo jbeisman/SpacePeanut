@@ -2,7 +2,6 @@
 #include "app.hh"
 #include "fftw3f_util.hh"
 #include <algorithm>
-#include <limits>
 #include <string>
 #include <numbers>
 
@@ -71,33 +70,20 @@ void renderUI(AppState* app) {
       };
 
       const std::size_t budget = memory_budget_bytes();
-      const int max_count = max_particle_count(budget, app->ngrid, app->init_method);
-      if (app->init_method == InitMethod::Zeldovich) {
-        if (app->nbods_lattice < 1) app->nbods_lattice = 2097152;
-        if (max_count > 0 && particle_count(app->nbods_lattice, InitMethod::Zeldovich) > max_count) {
-          app->nbods_lattice = max_count;
-        }
-        const int current = particle_count(app->nbods_lattice, InitMethod::Zeldovich);
-        const int smaller = adjacent_lattice_count(app->nbods_lattice, -1);
-        const int larger = adjacent_lattice_count(app->nbods_lattice, 1);
-        const int step = stepper("lattice_particles", "Number of particles", current,
-                                 smaller < current, larger > current && !(max_count > 0 && larger > max_count));
-        if (step < 0) app->nbods_lattice = smaller;
-        if (step > 0) app->nbods_lattice = larger;
-      } else {
-        if (app->nbods < 1) app->nbods = 2097152;
-        if (max_count > 0 && app->nbods > max_count) {
-          app->nbods = max_count;
-        }
-        const bool can_double = app->nbods <= std::numeric_limits<int>::max() / 2 &&
-                                !(max_count > 0 && app->nbods * 2 > max_count);
-        const int step = stepper("random_particles", "Number of particles", app->nbods, app->nbods > 1, can_double);
-        if (step < 0) app->nbods /= 2;
-        if (step > 0) app->nbods *= 2;
+      const int max_count = max_particle_count(budget, app->ngrid);
+      int &requested = app->init_method == InitMethod::Zeldovich ? app->nbods_lattice : app->nbods;
+      if (requested < 1) requested = 2097152;
+      if (max_count > 0 && particle_count(requested, InitMethod::Zeldovich) > max_count) {
+        requested = max_count;
       }
-      const int chosen = app->init_method == InitMethod::Zeldovich
-          ? particle_count(app->nbods_lattice, InitMethod::Zeldovich)
-          : app->nbods;
+      const int current = particle_count(requested, InitMethod::Zeldovich);
+      const int smaller = adjacent_lattice_count(requested, -1);
+      const int larger = adjacent_lattice_count(requested, 1);
+      const int step = stepper("particles", "Number of particles", current,
+                               smaller < current, larger > current && !(max_count > 0 && larger > max_count));
+      if (step < 0) requested = smaller;
+      if (step > 0) requested = larger;
+      const int chosen = particle_count(requested, InitMethod::Zeldovich);
       if (max_count > 0 && chosen == max_count) {
         ImGui::TextDisabled("At the memory limit for this grid");
       }

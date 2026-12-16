@@ -17,5 +17,3 @@ endif()
 if(USE_OPENMP)
 	target_link_libraries(par_utils INTERFACE OpenMP::OpenMP_CXX)
 endif()
-
-install(TARGETS par_utils FILE_SET HEADERS)

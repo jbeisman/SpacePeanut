@@ -30,13 +30,10 @@ if (USE_OPENMP)
   add_compile_definitions (USE_OPENMP)
 endif()
 
-# Set RPATH
-set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
-set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
-list(FIND CMAKE_PLATFORM_IMPLICIT_LINK_DIRECTORIES "${CMAKE_INSTALL_PREFIX}/lib" isSystemDir)
-if("${isSystemDir}" STREQUAL "-1")
-    set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
-endif("${isSystemDir}" STREQUAL "-1")
+if(USE_STD_PARALLEL AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+  add_compile_options(-fexperimental-library)
+  add_link_options(-fexperimental-library)
+endif()
 
 # Location of user-provided CMake modules
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -50,12 +47,13 @@ find_package(OpenMP REQUIRED)
 find_package(TBB REQUIRED)
 
 # Add FFTW libraries to support threading backend 
-if (USE_STD_PARALLEL)
+if (USE_STD_PARALLEL AND FFTWF_THREADS_LIB)
     list(APPEND FFTWF_LIBRARIES ${FFTWF_THREADS_LIB})
 endif()
 
 if (USE_OPENMP)
-    list(APPEND FFTWF_LIBRARIES ${FFTWF_OMP_LIB})
+    # Order matters: the OpenMP library must link before fftw3f
+    list(PREPEND FFTWF_LIBRARIES ${FFTWF_OMP_LIB})
 endif()
 
 

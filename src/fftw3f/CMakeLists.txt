@@ -16,6 +16,9 @@ add_library(fft_utils SHARED)
 target_sources(fft_utils PRIVATE ${FFT_CC_FILES})
 target_sources(fft_utils PUBLIC FILE_SET HEADERS FILES ${FFT_PUBLIC_HH_FILES})
 
-target_link_libraries(fft_utils PRIVATE ${FFTWF_LIBRARIES})
+target_include_directories(fft_utils PUBLIC ${FFTWF_INCLUDES})
+target_link_libraries(fft_utils PUBLIC ${FFTWF_LIBRARIES})
 
-install(TARGETS fft_utils FILE_SET HEADERS)
+if(USE_OPENMP)
+	target_link_libraries(fft_utils PRIVATE OpenMP::OpenMP_CXX)
+endif()

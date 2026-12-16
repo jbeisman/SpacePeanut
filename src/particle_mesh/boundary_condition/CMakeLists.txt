@@ -30,5 +30,3 @@ endif()
 if(USE_OPENMP)
 	target_link_libraries(boundary_cond PRIVATE OpenMP::OpenMP_CXX)
 endif()
-
-install(TARGETS boundary_cond FILE_SET HEADERS)

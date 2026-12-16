@@ -18,5 +18,3 @@ target_sources(simulator PRIVATE ${SIM_CC_FILES})
 target_sources(simulator PUBLIC FILE_SET HEADERS FILES ${SIM_PUBLIC_HH_FILES})
 
 target_link_libraries(simulator PUBLIC pm_system)
-
-install(TARGETS simulator FILE_SET HEADERS)

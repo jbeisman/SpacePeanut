@@ -3,6 +3,7 @@
 
 #include "fftw3f_allocator.hh"
 #include "fftw3f_util.hh"
+#include <complex>
 #include "grid_utils.hh"
 #include <array>
 #include <vector>
@@ -24,7 +25,7 @@ void compute_grid_mass_distribution(
 void compute_grid_potential(
     const GridConst &grid, const fft_util::Plans *fft_plans,
     const float time_scale, const std::vector<std::array<short int, 3>> &fft_i,
-    std::vector<fftwf_complex, fftwf_allocator<fftwf_complex>> &fMass,
+    std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> &fMass,
     std::vector<float, fftwf_allocator<float>> &gPot);
 
 void compute_grid_acceleration(

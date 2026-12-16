@@ -7,12 +7,20 @@
   },
   "configurePresets": [
     {
+      "name": "base",
+      "hidden": true,
+      "toolchainFile": "${sourceDir}/cmake/vcpkg.cmake",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "VCPKG_INSTALLED_DIR": "${sourceDir}/build/deps/vcpkg_installed"
+      }
+    },
+    {
       "name": "rel-omp",
+      "inherits": "base",
       "displayName": "Release build with OpenMP shared memory CPU parallelism",
       "description": "Configures the project with a release build type and OpenMP execution.",
-      "binaryDir": "${sourceDir}/build/rel-omp",
-      "installDir": "${sourceDir}/install/rel-omp",
-      "generator": "Ninja",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_CXX_FLAGS_INIT": "-ffast-math -march=native",
@@ -23,11 +31,9 @@
     },
     {
       "name": "rel-std",
+      "inherits": "base",
       "displayName": "Release build with C++ std shared memory CPU parallelism",
       "description": "Configures the project with a release build type and C++ parallel execution.",
-      "binaryDir": "${sourceDir}/build/rel-std",
-      "installDir": "${sourceDir}/install/rel-std",
-      "generator": "Ninja",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_CXX_FLAGS_INIT": "-ffast-math -march=native",
@@ -38,11 +44,9 @@
     },
     {
       "name": "dbg-omp",
+      "inherits": "base",
       "displayName": "Debug build with OpenMP shared memory CPU parallelism",
       "description": "Configures the project with a debug build type and OpenMP execution.",
-      "binaryDir": "${sourceDir}/build/dbg-omp",
-      "installDir": "${sourceDir}/install/dbg-omp",
-      "generator": "Ninja",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wpedantic",
@@ -53,11 +57,9 @@
     },
     {
       "name": "dbg-std",
+      "inherits": "base",
       "displayName": "Debug build with C++ std shared memory CPU parallelism",
       "description": "Configures the project with a debug build type and C++ parallel execution.",
-      "binaryDir": "${sourceDir}/build/dbg-std",
-      "installDir": "${sourceDir}/install/dbg-std",
-      "generator": "Ninja",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wpedantic",
@@ -74,52 +76,26 @@
       "configurePreset": "rel-omp"
     },
     {
-      "name": "rel-omp-install",
-      "displayName": "install Release-omp",
-      "configurePreset": "rel-omp",
-      "targets": ["install"]
-    },
-
-    {
       "name": "rel-std-build",
       "displayName": "build Release-std",
       "configurePreset": "rel-std"
     },
     {
-      "name": "rel-std-install",
-      "displayName": "install Release-std",
-      "configurePreset": "rel-std",
-      "targets": ["install"]
-    },
-        {
       "name": "dbg-omp-build",
       "displayName": "build Debug-omp",
       "configurePreset": "dbg-omp"
     },
     {
-      "name": "dbg-omp-install",
-      "displayName": "install Debug-omp",
-      "configurePreset": "dbg-omp",
-      "targets": ["install"]
-    },
-
-    {
       "name": "dbg-std-build",
       "displayName": "build Debug-std",
       "configurePreset": "dbg-std"
-    },
-    {
-      "name": "dbg-std-install",
-      "displayName": "install Debug-std",
-      "configurePreset": "dbg-std",
-      "targets": ["install"]
     }
   ],
   "workflowPresets": [
     {
       "name": "rel-omp",
-      "displayName": "install Release-omp",
-      "description": "Configures, builds, and installs Release-omp.",
+      "displayName": "build Release-omp",
+      "description": "Configures and builds Release-omp.",
       "steps": [
         {
           "type": "configure",
@@ -128,17 +104,13 @@
         {
           "type": "build",
           "name": "rel-omp-build"
-        },
-        {
-          "type": "build",
-          "name": "rel-omp-install"
         }
       ]
     },
     {
       "name": "rel-std",
-      "displayName": "install Release-std",
-      "description": "Configures, builds, and installs Release-std.",
+      "displayName": "build Release-std",
+      "description": "Configures and builds Release-std.",
       "steps": [
         {
           "type": "configure",
@@ -147,17 +119,13 @@
         {
           "type": "build",
           "name": "rel-std-build"
-        },
-        {
-          "type": "build",
-          "name": "rel-std-install"
         }
       ]
     },
     {
       "name": "dbg-omp",
-      "displayName": "install Debug-omp",
-      "description": "Configures, builds, and installs Debug-omp.",
+      "displayName": "build Debug-omp",
+      "description": "Configures and builds Debug-omp.",
       "steps": [
         {
           "type": "configure",
@@ -166,17 +134,13 @@
         {
           "type": "build",
           "name": "dbg-omp-build"
-        },
-        {
-          "type": "build",
-          "name": "dbg-omp-install"
         }
       ]
     },
     {
       "name": "dbg-std",
-      "displayName": "install Debug-std",
-      "description": "Configures, builds, and installs Debug-std.",
+      "displayName": "build Debug-std",
+      "description": "Configures and builds Debug-std.",
       "steps": [
         {
           "type": "configure",
@@ -185,10 +149,6 @@
         {
           "type": "build",
           "name": "dbg-std-build"
-        },
-        {
-          "type": "build",
-          "name": "dbg-std-install"
         }
       ]
     }

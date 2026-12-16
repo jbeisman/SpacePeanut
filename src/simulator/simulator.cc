@@ -12,7 +12,10 @@ ParticleMeshSimulator::ParticleMeshSimulator() {
   this->pm_system = std::make_unique<ParticleMeshSystem>();
 }
 
-ParticleMeshSimulator::~ParticleMeshSimulator() { fft_util::cleanup_fftw3f(); }
+ParticleMeshSimulator::~ParticleMeshSimulator() {
+  this->pm_system.reset();
+  fft_util::cleanup_fftw3f();
+}
 
 void ParticleMeshSimulator::initialize_simulation(const double redshift,
                                                   const int ntimesteps,

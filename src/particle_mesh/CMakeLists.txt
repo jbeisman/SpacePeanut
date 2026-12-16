@@ -30,5 +30,3 @@ if(USE_OPENMP)
 endif()
 
 target_link_libraries(pm_system PUBLIC fft_utils par_utils grid_utils boundary_cond pm_gravity PRIVATE ${FFTWF_LIBRARIES})
-
-install(TARGETS pm_system FILE_SET HEADERS)

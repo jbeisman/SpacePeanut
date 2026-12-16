@@ -1,12 +1,11 @@
 cmake_minimum_required(VERSION 3.23 FATAL_ERROR)
 
 add_executable(spacepeanut app.cc app_state.cc render_ui.cc camera.cc renderer.cc triad_renderer.cc color_palette.cc)
-target_link_libraries(spacepeanut PRIVATE SDL3::SDL3 GLEW OpenGL imgui simulator)
+target_link_libraries(spacepeanut PRIVATE SDL3::SDL3 GLEW::GLEW OpenGL::GL glm::glm imgui simulator)
 
-install(TARGETS spacepeanut)
+set_target_properties(spacepeanut PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# Install shaders into the run directory
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/shaders/"
-        DESTINATION "bin/shaders"
-        FILES_MATCHING PATTERN "*.glsl"
+add_custom_target(shaders
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "${CMAKE_BINARY_DIR}/bin/shaders"
 )
+add_dependencies(spacepeanut shaders)

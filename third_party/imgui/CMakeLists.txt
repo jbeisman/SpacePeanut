@@ -24,6 +24,4 @@ add_library(imgui SHARED)
 target_sources(imgui PRIVATE ${IMGUI_CC_FILES})
 target_sources(imgui PUBLIC FILE_SET HEADERS FILES ${IMGUI_PUBLIC_HH_FILES})
 
-target_link_libraries(imgui PUBLIC OpenGL SDL3::SDL3)
-
-install(TARGETS imgui FILE_SET HEADERS)
+target_link_libraries(imgui PUBLIC OpenGL::GL SDL3::SDL3)

@@ -237,8 +237,10 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
 
   if (appstate != NULL) {
     auto *app = static_cast<AppState *>(appstate);
-    SDL_GL_DestroyContext(app->context_ptr);
-    SDL_DestroyWindow(app->window_ptr);
+    SDL_GLContext context = app->context_ptr;
+    SDL_Window *window = app->window_ptr;
     delete app;
+    SDL_GL_DestroyContext(context);
+    SDL_DestroyWindow(window);
   }
 }

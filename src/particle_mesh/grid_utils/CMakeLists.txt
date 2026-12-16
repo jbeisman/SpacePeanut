@@ -14,5 +14,3 @@ add_library(grid_utils SHARED)
 
 target_sources(grid_utils PRIVATE ${GRID_CC_FILES})
 target_sources(grid_utils PUBLIC FILE_SET HEADERS FILES ${GRID_PUBLIC_HH_FILES})
-
-install(TARGETS grid_utils FILE_SET HEADERS)

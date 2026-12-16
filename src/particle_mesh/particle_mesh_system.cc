@@ -21,7 +21,7 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
   gAcc = std::vector<std::array<float, 3>>(ngrid * ngrid * ngrid);
   gPot = std::vector<float, fftwf_allocator<float>>(ngrid * ngrid * ngrid);
   gMass = std::vector<float, fftwf_allocator<float>>(ngrid * ngrid * ngrid);
-  fMass = std::vector<fftwf_complex, fftwf_allocator<fftwf_complex>>(ngrid * ngrid * (ngrid / 2 + 1));
+  fMass = std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>>(ngrid * ngrid * (ngrid / 2 + 1));
   fft_i = std::vector<std::array<short int, 3>>(ngrid * ngrid * (ngrid / 2 + 1));
   grid_i = std::vector<std::array<short int, 3>>(ngrid * ngrid * ngrid);
   grid = GridConst(ngrid, gridlength);
@@ -30,7 +30,7 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
 void ParticleMeshSystem::initialize_system(const float vmin, const float vmax,
                                            const float time_scale) {
   // Set plans for FFTW3 foward and backward 3D DFTs
-  fft_plans = fft_util::create_plans(grid.NGRID, gMass.data(), gPot.data(), fMass.data());
+  fft_plans = fft_util::create_plans(grid.NGRID, gMass.data(), gPot.data(), reinterpret_cast<fftwf_complex *>(fMass.data()));
 
   // Initialize grid utilities
   GridCIC::set_grid(grid.NGRID, grid.GMAX);

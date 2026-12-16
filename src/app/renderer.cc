@@ -29,15 +29,15 @@ Renderer::Renderer()
     triad_VAO(0),
     triad_VBO(0)
 {
-  glEnable(GL_PROGRAM_POINT_SIZE);
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  glEnable(GL_DEPTH_TEST);
-  glDepthFunc(GL_LESS);
 }
 
 void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
                     float GMAX) {
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glEnable(GL_DEPTH_TEST);
+  glDepthFunc(GL_LESS);
+
   this->numbods = NBODS;
   this->numgrid = NGRID;
   this->gridlen = GMAX;

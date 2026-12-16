@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <array>
 #include <execution>
+#include <limits>
+#include <numeric>
 #include <utility>
 #include <vector>
 
@@ -55,10 +57,13 @@ void magnitude_vec3_par(const float time_scale, const T &inVec3, U &outVec) {
 
 template <typename T>
 std::pair<float, float> minmax_vec_elems_par(const T &inVec) {
-  auto minmax = std::minmax_element(std::execution::par_unseq, inVec.begin(),
-                                    inVec.end());
-  float min_val = *minmax.first;
-  float max_val = *minmax.second;
-
-  return std::make_pair(min_val, max_val);
+  using MinMax = std::pair<float, float>;
+  return std::transform_reduce(
+      std::execution::par_unseq, inVec.begin(), inVec.end(),
+      MinMax{std::numeric_limits<float>::max(),
+             std::numeric_limits<float>::lowest()},
+      [](const MinMax &a, const MinMax &b) {
+        return MinMax{std::min(a.first, b.first), std::max(a.second, b.second)};
+      },
+      [](float v) { return MinMax{v, v}; });
 }

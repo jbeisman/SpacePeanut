@@ -1,0 +1,11 @@
+{
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
+  "dependencies": [
+    "glew",
+    "glm",
+    "tbb",
+    { "name": "fftw3", "features": ["openmp", "threads"] },
+    { "name": "fftw3", "features": ["neon"], "platform": "arm64" },
+    { "name": "fftw3", "features": ["avx2"], "platform": "x64" }
+  ]
+}

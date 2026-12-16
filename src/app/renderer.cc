@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <iostream>
 #include <filesystem>
+#include <sstream>
 #include <stdexcept>
 
 #include <SDL3/SDL.h>
@@ -372,8 +373,8 @@ GLuint Renderer::compile_shader(GLenum type, const char *path) {
     constexpr size_t LOG_SIZE = 512;
     char info[LOG_SIZE];
     glGetShaderInfoLog(shader, LOG_SIZE, nullptr, info);
-    std::cerr << "Shader compile error: " << info << std::endl;
-    throw std::runtime_error("");
+    glDeleteShader(shader);
+    throw std::runtime_error("Shader compile error in " + std::string(path) + ": " + info);
   }
 
   return shader;
@@ -382,7 +383,13 @@ GLuint Renderer::compile_shader(GLenum type, const char *path) {
 GLuint Renderer::create_shader_program(const char *vertexPath,
                                      const char *fragmentPath) {
   GLuint vs = this->compile_shader(GL_VERTEX_SHADER, vertexPath);
-  GLuint fs = this->compile_shader(GL_FRAGMENT_SHADER, fragmentPath);
+  GLuint fs = 0;
+  try {
+    fs = this->compile_shader(GL_FRAGMENT_SHADER, fragmentPath);
+  } catch (...) {
+    glDeleteShader(vs);
+    throw;
+  }
 
   GLuint program = glCreateProgram();
   glAttachShader(program, vs);
@@ -396,8 +403,10 @@ GLuint Renderer::create_shader_program(const char *vertexPath,
     constexpr size_t LOG_SIZE = 512;
     char info[LOG_SIZE];
     glGetProgramInfoLog(program, LOG_SIZE, nullptr, info);
-    std::cerr << "Shader link error: " << info << std::endl;
-    throw std::runtime_error("");
+    glDeleteProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    throw std::runtime_error(std::string("Shader link error: ") + info);
   }
 
   glDeleteShader(vs);

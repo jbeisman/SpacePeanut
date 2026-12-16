@@ -1,5 +1,6 @@
 
 #include "app.hh"
+#include <numbers>
 
 void renderUI(AppState* app) {
 
@@ -120,7 +121,7 @@ void renderUI(AppState* app) {
       }
 
       ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.33f);
-      ImGui::SliderFloat("System evolution boost", &app->evolution_speed, 1.0f, 2.0f, "Value: %.2f");
+      ImGui::SliderFloat("System evolution boost", &app->evolution_speed, 1.0f, 2.0f * std::numbers::pi_v<float>, "Value: %.2f");
       ImGui::PopItemWidth();
 
       ImGui::Checkbox("Cyclical time", &app->reverse_time);
@@ -132,6 +133,12 @@ void renderUI(AppState* app) {
 
       ImGui::Text("%.3f ms/frame (%.1f FPS)",
                 1000.0f / io.Framerate, io.Framerate);
+
+      if (!app->error_message.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Error: %s", app->error_message.c_str());
+        ImGui::PopTextWrapPos();
+      }
 
   ImGui::End();
 }

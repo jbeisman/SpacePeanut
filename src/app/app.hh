@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 #include <memory>
 #include <optional>
+#include <string>
 
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
@@ -80,8 +81,11 @@ public:
   // Simulation redshift for output display
   double current_redshift{0.0};
   int active_particles{0};
+  std::string error_message;
 
 private:
+  void handleSimulationError(const std::string &message);
+
 	// Renderer - includes simulator, camera, and all simulation state
   std::unique_ptr<Renderer> renderer;
 };

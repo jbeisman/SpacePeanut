@@ -4,6 +4,7 @@
 #include "fftw3f_util.hh"
 #include "grid_utils.hh"
 #include <array>
+#include <cstddef>
 #include <limits>
 #include <utility>
 
@@ -49,11 +50,39 @@ inline void kernel_grid_potential(int NG, int NGH, float kfac, int i, int j,
 }
 
 // Calculate grid acceleration from gradient of potential via 4th-order central finite difference
-inline void kernel_grid_accel(int i, int j, int k, float dnom, const float *gP,
-                              std::array<float, 3> &gA) {
-  gA[0] = dnom * (gP[GridIDX::flatten(i-2,j,k)] - 8*gP[GridIDX::flatten(i-1,j,k)] + 8*gP[GridIDX::flatten(i+1,j,k)] - gP[GridIDX::flatten(i+2,j,k)]);
-  gA[1] = dnom * (gP[GridIDX::flatten(i,j-2,k)] - 8*gP[GridIDX::flatten(i,j-1,k)] + 8*gP[GridIDX::flatten(i,j+1,k)] - gP[GridIDX::flatten(i,j+2,k)]);
-  gA[2] = dnom * (gP[GridIDX::flatten(i,j,k-2)] - 8*gP[GridIDX::flatten(i,j,k-1)] + 8*gP[GridIDX::flatten(i,j,k+1)] - gP[GridIDX::flatten(i,j,k+2)]);
+inline void kernel_grid_accel_row(int NG, int i, int j, float dnom,
+                                  const float *gP, std::array<float, 3> *gA) {
+  const auto plane = [NG](int i) {
+    return static_cast<std::size_t>((i + NG) % NG) * NG * NG;
+  };
+  const auto line = [NG](int j) {
+    return static_cast<std::size_t>((j + NG) % NG) * NG;
+  };
+  const auto wrap = [NG](int k) { return (k + NG) % NG; };
+
+  const std::size_t i0 = plane(i);
+  const std::size_t j0 = line(j);
+  const float *xm2 = gP + plane(i-2) + j0;
+  const float *xm1 = gP + plane(i-1) + j0;
+  const float *xp1 = gP + plane(i+1) + j0;
+  const float *xp2 = gP + plane(i+2) + j0;
+  const float *ym2 = gP + i0 + line(j-2);
+  const float *ym1 = gP + i0 + line(j-1);
+  const float *yp1 = gP + i0 + line(j+1);
+  const float *yp2 = gP + i0 + line(j+2);
+  const float *row = gP + i0 + j0;
+  std::array<float, 3> *out = gA + i0 + j0;
+
+  for (int k = 0; k < NG; ++k) {
+    out[k][0] = dnom * (xm2[k] - 8*xm1[k] + 8*xp1[k] - xp2[k]);
+    out[k][1] = dnom * (ym2[k] - 8*ym1[k] + 8*yp1[k] - yp2[k]);
+  }
+  for (int k : {0, 1, NG-2, NG-1}) {
+    out[k][2] = dnom * (row[wrap(k-2)] - 8*row[wrap(k-1)] + 8*row[wrap(k+1)] - row[wrap(k+2)]);
+  }
+  for (int k = 2; k < NG-2; ++k) {
+    out[k][2] = dnom * (row[k-2] - 8*row[k-1] + 8*row[k+1] - row[k+2]);
+  }
 }
 
 // Cloud-in-cell interpolation of acceleration onto particles
@@ -64,14 +93,30 @@ inline void kernel_part_accel_CIC(const std::array<float, 3> &pos,
   auto [fX, fY, fZ, fXX, fYY, fZZ, iX, iY, iZ] =
       GridCIC::get_weights_and_indices(pos);
   // Collect accelerations from 8 grid cells in stencil
-  for (int j = 0; j < 3; j++) {
-    pA[j]  = gA[GridIDX::flatten(iX,   iY,   iZ  )][j] * fX  * fY  * fZ;
-    pA[j] += gA[GridIDX::flatten(iX+1, iY,   iZ  )][j] * fXX * fY  * fZ;
-    pA[j] += gA[GridIDX::flatten(iX,   iY+1, iZ  )][j] * fX  * fYY * fZ;
-    pA[j] += gA[GridIDX::flatten(iX,   iY,   iZ+1)][j] * fX  * fY  * fZZ;
-    pA[j] += gA[GridIDX::flatten(iX+1, iY+1, iZ  )][j] * fXX * fYY * fZ;
-    pA[j] += gA[GridIDX::flatten(iX+1, iY,   iZ+1)][j] * fXX * fY  * fZZ;
-    pA[j] += gA[GridIDX::flatten(iX,   iY+1, iZ+1)][j] * fX  * fYY * fZZ;
-    pA[j] += gA[GridIDX::flatten(iX+1, iY+1, iZ+1)][j] * fXX * fYY * fZZ;
+  const int idx[8] = {
+      GridIDX::flatten(iX,   iY,   iZ  ),
+      GridIDX::flatten(iX+1, iY,   iZ  ),
+      GridIDX::flatten(iX,   iY+1, iZ  ),
+      GridIDX::flatten(iX,   iY,   iZ+1),
+      GridIDX::flatten(iX+1, iY+1, iZ  ),
+      GridIDX::flatten(iX+1, iY,   iZ+1),
+      GridIDX::flatten(iX,   iY+1, iZ+1),
+      GridIDX::flatten(iX+1, iY+1, iZ+1)};
+  const float w[8] = {
+      fX  * fY  * fZ,
+      fXX * fY  * fZ,
+      fX  * fYY * fZ,
+      fX  * fY  * fZZ,
+      fXX * fYY * fZ,
+      fXX * fY  * fZZ,
+      fX  * fYY * fZZ,
+      fXX * fYY * fZZ};
+  float aX = 0.0f, aY = 0.0f, aZ = 0.0f;
+  for (int c = 0; c < 8; c++) {
+    const auto &g = gA[idx[c]];
+    aX += w[c] * g[0];
+    aY += w[c] * g[1];
+    aZ += w[c] * g[2];
   }
+  pA = {aX, aY, aZ};
 }

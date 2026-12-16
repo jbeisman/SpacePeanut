@@ -31,7 +31,6 @@ void compute_grid_potential(
 void compute_grid_acceleration(
     const GridConst &grid,
     const std::vector<float, fftwf_allocator<float>> &gPot,
-    const std::vector<std::array<short int, 3>> &grid_i,
     std::vector<std::array<float, 3>> &gAcc);
 
 void compute_particle_acceleration(

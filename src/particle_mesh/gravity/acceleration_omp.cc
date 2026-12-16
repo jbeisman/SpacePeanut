@@ -30,7 +30,6 @@ void compute_grid_potential_par(
 void compute_grid_acceleration_par(
     const int NG, const float CLEN,
     const std::vector<float, fftwf_allocator<float>> &gPot,
-    const std::vector<std::array<short int, 3>> &grid_i,
     std::vector<std::array<float, 3>> &gAcc) {
   const auto *gP = gPot.data();
   auto *gA = gAcc.data();
@@ -39,9 +38,7 @@ void compute_grid_acceleration_par(
 #pragma omp parallel for
   for (int i = 0; i < NG; ++i) {
     for (int j = 0; j < NG; ++j) {
-      for (int k = 0; k < NG; ++k) {
-        kernel_grid_accel(i, j, k, dnom, gP, gA[i * NG * NG + j * NG + k]);
-      }
+      kernel_grid_accel_row(NG, i, j, dnom, gP, gA);
     }
   }
 }

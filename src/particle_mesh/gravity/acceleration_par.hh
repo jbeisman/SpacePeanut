@@ -22,7 +22,6 @@ void compute_grid_potential_par(
 void compute_grid_acceleration_par(
     const int NG, const float CLEN,
     const std::vector<float, fftwf_allocator<float>> &gPot,
-    const std::vector<std::array<short int, 3>> &grid_i,
     std::vector<std::array<float, 3>> &gAcc);
 
 void compute_particle_acceleration_par(

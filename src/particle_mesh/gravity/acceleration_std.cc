@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <execution>
+#include <numeric>
 #include <vector>
 
 void compute_grid_mass_distribution_par(
@@ -30,19 +31,17 @@ void compute_grid_potential_par(
 void compute_grid_acceleration_par(
     const int NG, const float CLEN,
     const std::vector<float, fftwf_allocator<float>> &gPot,
-    const std::vector<std::array<short int, 3>> &grid_i,
     std::vector<std::array<float, 3>> &gAcc) {
   const auto *gP = gPot.data();
+  auto *gA = gAcc.data();
   const float dnom = 1.0 / (CLEN * 12.0);
 
-  std::transform(std::execution::par_unseq, grid_i.begin(), grid_i.end(),
-                 gAcc.begin(), gAcc.begin(),
-                 [dnom, gP](const auto &ijk, auto &gA) {
-                   auto [i, j, k] = ijk;
-                   kernel_grid_accel(static_cast<int>(i), static_cast<int>(j),
-                                     static_cast<int>(k), dnom, gP, gA);
-                   return gA;
-                 });
+  std::vector<int> rows(NG * NG);
+  std::iota(rows.begin(), rows.end(), 0);
+  std::for_each(std::execution::par_unseq, rows.begin(), rows.end(),
+                [NG, dnom, gP, gA](int ij) {
+                  kernel_grid_accel_row(NG, ij / NG, ij % NG, dnom, gP, gA);
+                });
 }
 
 void compute_particle_acceleration_par(

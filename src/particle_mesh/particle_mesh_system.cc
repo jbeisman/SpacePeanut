@@ -23,7 +23,6 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
   gMass = std::vector<float, fftwf_allocator<float>>(ngrid * ngrid * ngrid);
   fMass = std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>>(ngrid * ngrid * (ngrid / 2 + 1));
   fft_i = std::vector<std::array<short int, 3>>(ngrid * ngrid * (ngrid / 2 + 1));
-  grid_i = std::vector<std::array<short int, 3>>(ngrid * ngrid * ngrid);
   grid = GridConst(ngrid, gridlength);
 }
 
@@ -50,14 +49,6 @@ void ParticleMeshSystem::initialize_system(const float vmin, const float vmax,
         fft_i[idx][0] = i;
         fft_i[idx][1] = j;
         fft_i[idx][2] = k;
-      }
-
-      // full grid index (NGRID * NGRID * NGRID)
-      for (short int k = 0; k < grid.NGRID; ++k) {
-        int idx = i * grid.NGRID * grid.NGRID + j * grid.NGRID + k;
-        grid_i[idx][0] = i;
-        grid_i[idx][1] = j;
-        grid_i[idx][2] = k;
       }
     }
   }
@@ -117,7 +108,7 @@ void ParticleMeshSystem::get_acceleration(const float time_scale) {
   timer.end("compute_grid_potential", false);
 
   timer.start("compute_grid_acceleration");
-  compute_grid_acceleration(grid, gPot, grid_i, gAcc);
+  compute_grid_acceleration(grid, gPot, gAcc);
   timer.end("compute_grid_acceleration", false);
 
   timer.start("compute_particle_acceleration");

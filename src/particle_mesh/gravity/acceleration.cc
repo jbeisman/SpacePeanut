@@ -48,13 +48,12 @@ void compute_grid_potential(
 void compute_grid_acceleration(
     const GridConst &grid,
     const std::vector<float, fftwf_allocator<float>> &gPot,
-    const std::vector<std::array<short int, 3>> &g_i,
     std::vector<std::array<float, 3>> &gAcc) {
   const int NG = grid.NGRID;
   const float CLEN = grid.CLEN;
 
   // Calculate grid acceleration from gradient of grid potential
-  compute_grid_acceleration_par(NG, CLEN, gPot, g_i, gAcc);
+  compute_grid_acceleration_par(NG, CLEN, gPot, gAcc);
 }
 
 void compute_particle_acceleration(

@@ -97,3 +97,10 @@ if(NOT SP_IN_TRY_COMPILE)
 endif()
 
 include("${SP_VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
+
+if(NOT SP_IN_TRY_COMPILE AND CMAKE_GENERATOR MATCHES "Ninja" AND NOT CMAKE_MAKE_PROGRAM)
+  execute_process(COMMAND "${SP_VCPKG_ROOT}/vcpkg" fetch ninja --x-stderr-status
+                  OUTPUT_VARIABLE SP_NINJA OUTPUT_STRIP_TRAILING_WHITESPACE
+                  COMMAND_ERROR_IS_FATAL ANY)
+  set(CMAKE_MAKE_PROGRAM "${SP_NINJA}" CACHE FILEPATH "" FORCE)
+endif()

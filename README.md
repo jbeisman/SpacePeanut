@@ -19,7 +19,7 @@ The particle-mesh computational technique allows efficient simulation of gravita
 4. Interpolate grid force onto the particles using the cloud-in-cell method.
 
 ## Building
-This project uses CMake, Ninja and git. GLEW, GLM, TBB and FFTW3 are built with [vcpkg](https://github.com/microsoft/vcpkg). The first configure clones it into `~/.cache/spacepeanut/vcpkg`, or uses `$VCPKG_ROOT`, and needs network access. On macOS it also runs `brew install libomp pkgconf`.
+This project uses CMake and git. GLEW, GLM, TBB and FFTW3 are built with [vcpkg](https://github.com/microsoft/vcpkg). The first configure clones it into `~/.cache/spacepeanut/vcpkg`, or uses `$VCPKG_ROOT`, and needs network access. If Ninja is missing, vcpkg downloads it. On macOS it also runs `brew install libomp pkgconf`.
 
 CMake presets are set, so the build is best invoked with one of the following combinations of Release or Debug builds and OpenMP or TBB backends:
 ```

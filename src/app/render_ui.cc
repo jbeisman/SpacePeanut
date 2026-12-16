@@ -22,8 +22,6 @@ void renderUI(AppState* app) {
     }
     return items;
   }();
-  static const char* nbods_items[] = {"32768", "262144", "2097152", "16777216"};
-  static const int nbods_values[] = {32 * 32 * 32, 64 * 64 * 64, 128 * 128 * 128, 256 * 256 * 256};
   static const char* color_items[] = {"Magma", "BlueOrange", "Viridis", "Plasma", "Rainbow"};
   static const Color::ColorType color_values[] = {
     Color::ColorType::Magma,
@@ -63,8 +61,11 @@ void renderUI(AppState* app) {
       ImGui::EndDisabled();
 
       if (app->init_method == InitMethod::Zeldovich) {
-        if (ImGui::Combo("Number of particles", &app->nbods_selector, nbods_items, IM_ARRAYSIZE(nbods_items))) {
-          app->nbods_lattice = nbods_values[app->nbods_selector];
+        ImGui::InputInt("Number of particles", &app->nbods_lattice);
+        if (app->nbods_lattice < 1) app->nbods_lattice = 2097152;
+        const int lattice_count = particle_count(app->nbods_lattice, InitMethod::Zeldovich);
+        if (lattice_count != app->nbods_lattice) {
+          ImGui::TextDisabled("Rounds to %d", lattice_count);
         }
       } else {
         ImGui::InputInt("Number of particles", &app->nbods);

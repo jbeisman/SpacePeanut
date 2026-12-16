@@ -80,7 +80,6 @@ public:
 
   // Imgui combo box selectors
   int ngrid_selector{1};
-  int nbods_selector{2};
   int color_selector{0};
   int init_selector{0};
 

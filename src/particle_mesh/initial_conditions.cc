@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <fftw3.h>
+#include <limits>
 #include <numbers>
 #include <random>
 #include <stdexcept>
@@ -110,8 +111,22 @@ std::complex<double> gaussian_mode(std::uint32_t seed, int kx, int ky, int kz) {
   return mirrored ? std::conj(mode) : mode;
 }
 
+bool fft_friendly(int n) {
+  for (const int f : {2, 3, 5, 7}) {
+    while (n % f == 0) n /= f;
+  }
+  return n == 1;
+}
+
 int lattice_side(std::size_t nbods) {
-  return std::max(2, static_cast<int>(std::lround(std::cbrt(nbods))));
+  const auto cube = [](int n) { return static_cast<double>(n) * n * n; };
+  const double target = static_cast<double>(nbods);
+  int below = std::max(2, static_cast<int>(std::cbrt(target)));
+  while (below > 2 && !fft_friendly(below)) --below;
+  int above = below + 1;
+  while (!fft_friendly(above)) ++above;
+  if (cube(above) > std::numeric_limits<int>::max()) return below;
+  return std::abs(cube(above) - target) < std::abs(cube(below) - target) ? above : below;
 }
 
 

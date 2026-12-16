@@ -1,6 +1,6 @@
 ## SpacePeanut
 
-SpacePeanut is a toy cosmology simulator with an Imgui UI and an OpenGL renderer, built on top of SDL3. Shared-memory CPU parallelism utilizing either C++ std::execution or OpenMP is used to allow real-time visualization of simulations containing millions of particles on common laptops.
+SpacePeanut is a toy cosmology simulator with an Imgui UI and an OpenGL renderer, built on top of SDL3. Shared-memory CPU parallelism utilizing either TBB or OpenMP is used to allow real-time visualization of simulations containing millions of particles on common laptops.
 
 ## Features:
 - Arcball camera
@@ -21,7 +21,7 @@ The particle-mesh computational technique allows efficient simulation of gravita
 ## Building
 This project uses CMake, Ninja and git. GLEW, GLM, TBB and FFTW3 are built with [vcpkg](https://github.com/microsoft/vcpkg). The first configure clones it into `~/.cache/spacepeanut/vcpkg`, or uses `$VCPKG_ROOT`, and needs network access. On macOS it also runs `brew install libomp pkgconf`.
 
-CMake presets are set, so the build is best invoked with one of the following combinations of Release or Debug builds and OpenMP or std::execution backends:
+CMake presets are set, so the build is best invoked with one of the following combinations of Release or Debug builds and OpenMP or TBB backends:
 ```
 cmake --workflow --preset rel-omp
 cmake --workflow --preset rel-std

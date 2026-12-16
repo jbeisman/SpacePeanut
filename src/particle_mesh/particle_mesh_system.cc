@@ -33,6 +33,7 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
   fMass = std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>>(ng * ng * (ng / 2 + 1));
   grid = GridConst(ngrid, gridlength);
   sort_buffers = SortBuffers{};
+  private_grids = PrivateGrids{};
 }
 
 void ParticleMeshSystem::initialize_system(const float time_scale,
@@ -89,7 +90,7 @@ void ParticleMeshSystem::sort_particles() {
 }
 
 void ParticleMeshSystem::get_acceleration(const float time_scale) {
-  const int slabs = compute_grid_mass_distribution(grid, pPos, gMass);
+  const int slabs = compute_grid_mass_distribution(grid, pPos, gMass, private_grids);
   if (slab_baseline_pending) {
     sorted_slabs = slabs;
     slab_baseline_pending = false;

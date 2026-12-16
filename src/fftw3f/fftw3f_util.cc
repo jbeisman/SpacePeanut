@@ -1,5 +1,6 @@
 
 #include "fftw3f_util.hh"
+#include "parallel_utils.hh"
 #include <algorithm>
 #include <csignal>
 #include <cstddef>
@@ -10,22 +11,8 @@
 #include <system_error>
 #include <unistd.h>
 
-#if defined(USE_STD_PARALLEL)
-#include <thread>
-#elif defined(USE_OPENMP)
-#include <omp.h>
-#endif
-
-int fft_util::plan_thread_count() {
-#if defined(USE_STD_PARALLEL)
-  return static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-#elif defined(USE_OPENMP)
-  return omp_get_max_threads();
-#endif
-}
-
 std::filesystem::path fft_util::wisdom_file_name() {
-  return "fftwf_wisdom_" + std::to_string(plan_thread_count()) + "_threads";
+  return "fftwf_wisdom_" + std::to_string(worker_count()) + "_threads";
 }
 
 namespace {
@@ -35,7 +22,7 @@ std::filesystem::path wisdom_file;
 void fft_util::init_fftw3f(const std::filesystem::path &wisdom_path,
                            const std::filesystem::path &bundled_wisdom_path) {
   fftwf_init_threads();
-  fftwf_plan_with_nthreads(plan_thread_count());
+  fftwf_plan_with_nthreads(worker_count());
   if (!bundled_wisdom_path.empty()) {
     fftwf_import_wisdom_from_filename(bundled_wisdom_path.c_str());
   }
@@ -128,7 +115,7 @@ void fft_util::measure_wisdom(const std::filesystem::path &output) {
       out << n << std::endl;
     }
     std::cout << "Measuring FFTW plans for a " << n << "^3 grid on "
-              << plan_thread_count() << " threads..." << std::endl;
+              << worker_count() << " threads..." << std::endl;
     const std::size_t ng = static_cast<std::size_t>(n);
     const std::size_t nreal = ng * ng * ng;
     const std::size_t ncomplex = ng * ng * (ng / 2 + 1);

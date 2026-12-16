@@ -2,26 +2,12 @@
 #include "app.hh"
 #include "fftw3f_util.hh"
 #include <algorithm>
-#include <array>
+#include <limits>
 #include <string>
 #include <numbers>
 
 void renderUI(AppState* app) {
 
-  static const auto ngrid_labels = [] {
-    std::array<std::string, fft_util::GRID_SIZES.size()> labels;
-    for (std::size_t i = 0; i < labels.size(); ++i) {
-      labels[i] = std::to_string(fft_util::GRID_SIZES[i]);
-    }
-    return labels;
-  }();
-  static const auto ngrid_items = [] {
-    std::array<const char*, fft_util::GRID_SIZES.size()> items;
-    for (std::size_t i = 0; i < items.size(); ++i) {
-      items[i] = ngrid_labels[i].c_str();
-    }
-    return items;
-  }();
   static const char* color_items[] = {"Magma", "BlueOrange", "Viridis", "Plasma", "Rainbow"};
   static const Color::ColorType color_values[] = {
     Color::ColorType::Magma,
@@ -60,44 +46,54 @@ void renderUI(AppState* app) {
       }
       ImGui::EndDisabled();
 
-      const std::size_t budget = memory_budget_bytes();
-      const int max_count = max_particle_count(budget, app->ngrid, app->init_method);
-      if (app->init_method == InitMethod::Zeldovich) {
+      const auto stepper = [](const char* id, const char* label, int value, bool can_decrease, bool can_increase) {
         const float button_size = ImGui::GetFrameHeight();
         const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-        ImGui::PushID("lattice_particles");
+        int step = 0;
+        ImGui::PushID(id);
+        std::string text = std::to_string(value);
         ImGui::SetNextItemWidth(std::max(1.0f, ImGui::CalcItemWidth() - 2.0f * (button_size + spacing)));
-        ImGui::InputInt("##count", &app->nbods_lattice, 0, 0);
+        ImGui::InputText("##value", text.data(), text.size() + 1, ImGuiInputTextFlags_ReadOnly);
         ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
         ImGui::SameLine(0.0f, spacing);
-        if (ImGui::Button("-", ImVec2(button_size, button_size))) {
-          app->nbods_lattice = adjacent_lattice_count(app->nbods_lattice, -1);
-        }
+        ImGui::BeginDisabled(!can_decrease);
+        if (ImGui::Button("-", ImVec2(button_size, button_size))) step = -1;
+        ImGui::EndDisabled();
         ImGui::SameLine(0.0f, spacing);
-        const int larger = adjacent_lattice_count(app->nbods_lattice, 1);
-        ImGui::BeginDisabled(max_count > 0 && larger > max_count);
-        if (ImGui::Button("+", ImVec2(button_size, button_size))) {
-          app->nbods_lattice = larger;
-        }
+        ImGui::BeginDisabled(!can_increase);
+        if (ImGui::Button("+", ImVec2(button_size, button_size))) step = 1;
         ImGui::EndDisabled();
         ImGui::PopItemFlag();
         ImGui::SameLine(0.0f, spacing);
-        ImGui::TextUnformatted("Number of particles");
+        ImGui::TextUnformatted(label);
         ImGui::PopID();
+        return step;
+      };
+
+      const std::size_t budget = memory_budget_bytes();
+      const int max_count = max_particle_count(budget, app->ngrid, app->init_method);
+      if (app->init_method == InitMethod::Zeldovich) {
         if (app->nbods_lattice < 1) app->nbods_lattice = 2097152;
         if (max_count > 0 && particle_count(app->nbods_lattice, InitMethod::Zeldovich) > max_count) {
           app->nbods_lattice = max_count;
         }
-        const int lattice_count = particle_count(app->nbods_lattice, InitMethod::Zeldovich);
-        if (lattice_count != app->nbods_lattice) {
-          ImGui::TextDisabled("Rounds to %d", lattice_count);
-        }
+        const int current = particle_count(app->nbods_lattice, InitMethod::Zeldovich);
+        const int smaller = adjacent_lattice_count(app->nbods_lattice, -1);
+        const int larger = adjacent_lattice_count(app->nbods_lattice, 1);
+        const int step = stepper("lattice_particles", "Number of particles", current,
+                                 smaller < current, larger > current && !(max_count > 0 && larger > max_count));
+        if (step < 0) app->nbods_lattice = smaller;
+        if (step > 0) app->nbods_lattice = larger;
       } else {
-        ImGui::InputInt("Number of particles", &app->nbods);
         if (app->nbods < 1) app->nbods = 2097152;
         if (max_count > 0 && app->nbods > max_count) {
           app->nbods = max_count;
         }
+        const bool can_double = app->nbods <= std::numeric_limits<int>::max() / 2 &&
+                                !(max_count > 0 && app->nbods * 2 > max_count);
+        const int step = stepper("random_particles", "Number of particles", app->nbods, app->nbods > 1, can_double);
+        if (step < 0) app->nbods /= 2;
+        if (step > 0) app->nbods *= 2;
       }
       const int chosen = app->init_method == InitMethod::Zeldovich
           ? particle_count(app->nbods_lattice, InitMethod::Zeldovich)
@@ -106,8 +102,15 @@ void renderUI(AppState* app) {
         ImGui::TextDisabled("At the memory limit for this grid");
       }
 
-      if (ImGui::Combo("Grid resolution", &app->ngrid_selector, ngrid_items.data(), static_cast<int>(ngrid_items.size()))) {
-        app->ngrid = fft_util::GRID_SIZES[app->ngrid_selector];
+      {
+        const int last = static_cast<int>(fft_util::GRID_SIZES.size()) - 1;
+        app->ngrid_selector = std::clamp(app->ngrid_selector, 0, last);
+        const int step = stepper("grid_resolution", "Grid resolution", fft_util::GRID_SIZES[app->ngrid_selector],
+                                 app->ngrid_selector > 0, app->ngrid_selector < last);
+        if (step != 0) {
+          app->ngrid_selector += step;
+          app->ngrid = fft_util::GRID_SIZES[app->ngrid_selector];
+        }
       }
 
       if (const std::size_t ram = system_ram_bytes(); ram > 0) {
@@ -119,12 +122,9 @@ void renderUI(AppState* app) {
                            needed / GB, budget / GB, ram / GB);
       }
 
-      ImGui::InputFloat("Grid length", &app->gmax);
+      ImGui::InputFloat("Grid length", &app->gmax, 0.0f, 0.0f, "%.7g");
       if (!(app->gmax > 0.0f)) app->gmax = 128.0f;
       if (app->gmax > 1.0e6f) app->gmax = 1.0e6f;
-
-      ImGui::InputDouble("Redshift value", &app->rshift);
-      if (app->rshift <= 0.0) app->rshift = 50.0;
 
       ImGui::InputInt("Number of timesteps", &app->nsteps);
       if (app->nsteps < 1) app->nsteps = 1000;

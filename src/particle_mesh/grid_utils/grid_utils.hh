@@ -13,6 +13,11 @@ struct GridConst {
   int NGRID_HALF; // half-ish of NGRID  --  NGRID / 2 + 1
 };
 
+struct CicStencil {
+  std::size_t idx[8];
+  float w[8];
+};
+
 // Cloud-in-cell particle <--> grid
 class GridCIC {
   static float CLEN_INV;
@@ -25,6 +30,8 @@ public:
   static auto get_weights_and_indices(const std::array<float, 3> &pPos);
   static auto get_weights_and_indices(const std::array<float, 3> &pPos, int iX);
   static int get_lower_index(float x);
+  static CicStencil get_stencil(const std::array<float, 3> &pPos);
+  static CicStencil get_stencil(const std::array<float, 3> &pPos, int iX);
 };
 
 // Grid indexing support

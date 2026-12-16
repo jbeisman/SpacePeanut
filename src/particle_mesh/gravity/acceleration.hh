@@ -5,6 +5,7 @@
 #include "fftw3f_util.hh"
 #include <complex>
 #include "grid_utils.hh"
+#include "private_grids.hh"
 #include <array>
 #include <vector>
 
@@ -20,7 +21,7 @@ the particles.
 */
 int compute_grid_mass_distribution(
     const GridConst &grid, const std::vector<std::array<float, 3>> &pPos,
-    std::vector<float, fftwf_allocator<float>> &gMass);
+    std::vector<float, fftwf_allocator<float>> &gMass, PrivateGrids &grids);
 
 void compute_grid_potential(
     const GridConst &grid, const fft_util::Plans *fft_plans,

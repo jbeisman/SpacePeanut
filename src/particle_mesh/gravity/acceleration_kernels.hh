@@ -16,18 +16,10 @@ Acceleration kernel code that gets called from inner loops.
 inline void kernel_grid_mass_CIC(float PARTICLE_WEIGHT,
                                  const std::array<float, 3> &pos, int iXlo,
                                  float *gMD) {
-  // Get cloud-in-cell weights (6 float) and indices (3 int)
-  auto [fX, fY, fZ, fXX, fYY, fZZ, iX, iY, iZ] =
-      GridCIC::get_weights_and_indices(pos, iXlo);
-  // Distribute particle mass to 8 grid cells in stencil
-  gMD[GridIDX::flatten(iX  , iY  , iZ  )] += (fX  * fY  * fZ  * PARTICLE_WEIGHT);
-  gMD[GridIDX::flatten(iX+1, iY  , iZ  )] += (fXX * fY  * fZ  * PARTICLE_WEIGHT);
-  gMD[GridIDX::flatten(iX  , iY+1, iZ  )] += (fX  * fYY * fZ  * PARTICLE_WEIGHT);
-  gMD[GridIDX::flatten(iX  , iY  , iZ+1)] += (fX  * fY  * fZZ * PARTICLE_WEIGHT);
-  gMD[GridIDX::flatten(iX+1, iY+1, iZ  )] += (fXX * fYY * fZ  * PARTICLE_WEIGHT);
-  gMD[GridIDX::flatten(iX+1, iY  , iZ+1)] += (fXX * fY  * fZZ * PARTICLE_WEIGHT);
-  gMD[GridIDX::flatten(iX  , iY+1, iZ+1)] += (fX  * fYY * fZZ * PARTICLE_WEIGHT);
-  gMD[GridIDX::flatten(iX+1, iY+1, iZ+1)] += (fXX * fYY * fZZ * PARTICLE_WEIGHT);
+  const CicStencil s = GridCIC::get_stencil(pos, iXlo);
+  for (int c = 0; c < 8; c++) {
+    gMD[s.idx[c]] += s.w[c] * PARTICLE_WEIGHT;
+  }
 }
 
 // Solve Poisson's equation for gravitational potential in Fourier Space
@@ -90,34 +82,13 @@ inline void kernel_grid_accel_row(int NG, int i, int j, float dnom,
 inline void kernel_part_accel_CIC(const std::array<float, 3> &pos,
                                   const std::array<float, 3> *gA,
                                   std::array<float, 3> &pA) {
-  // Get cloud-in-cell weights (6 float) and indices (3 int)
-  auto [fX, fY, fZ, fXX, fYY, fZZ, iX, iY, iZ] =
-      GridCIC::get_weights_and_indices(pos);
-  // Collect accelerations from 8 grid cells in stencil
-  const std::size_t idx[8] = {
-      GridIDX::flatten(iX,   iY,   iZ  ),
-      GridIDX::flatten(iX+1, iY,   iZ  ),
-      GridIDX::flatten(iX,   iY+1, iZ  ),
-      GridIDX::flatten(iX,   iY,   iZ+1),
-      GridIDX::flatten(iX+1, iY+1, iZ  ),
-      GridIDX::flatten(iX+1, iY,   iZ+1),
-      GridIDX::flatten(iX,   iY+1, iZ+1),
-      GridIDX::flatten(iX+1, iY+1, iZ+1)};
-  const float w[8] = {
-      fX  * fY  * fZ,
-      fXX * fY  * fZ,
-      fX  * fYY * fZ,
-      fX  * fY  * fZZ,
-      fXX * fYY * fZ,
-      fXX * fY  * fZZ,
-      fX  * fYY * fZZ,
-      fXX * fYY * fZZ};
+  const CicStencil s = GridCIC::get_stencil(pos);
   float aX = 0.0f, aY = 0.0f, aZ = 0.0f;
   for (int c = 0; c < 8; c++) {
-    const auto &g = gA[idx[c]];
-    aX += w[c] * g[0];
-    aY += w[c] * g[1];
-    aZ += w[c] * g[2];
+    const auto &g = gA[s.idx[c]];
+    aX += s.w[c] * g[0];
+    aY += s.w[c] * g[1];
+    aZ += s.w[c] * g[2];
   }
   pA = {aX, aY, aZ};
 }

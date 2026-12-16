@@ -175,8 +175,9 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
 
   const double k_fundamental = 2.0 * std::numbers::pi / box_length;
   const double volume = std::pow(static_cast<double>(box_length), 3);
+  const Growth growth = solve_growth(a);
   const double amplitude = std::sqrt(power_normalization() / volume) *
-                           solve_growth(a).factor /
+                           growth.factor /
                            solve_growth(1.0).factor;
   const auto wave = [n](int i) { return i < (n + 1) / 2 ? i : i - n; };
   const auto is_nyquist = [n](int k) { return 2 * std::abs(k) >= n; };
@@ -224,7 +225,7 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
   fftwf_destroy_plan(plan);
 
   const float velocity_factor = static_cast<float>(
-      double(a) * a * compute_H(a) * solve_growth(a).rate);
+      double(a) * a * compute_H(a) * growth.rate);
   const float spacing = box_length / n;
   std::seed_seq sequence{seed, 2u};
   std::mt19937 generator(sequence);

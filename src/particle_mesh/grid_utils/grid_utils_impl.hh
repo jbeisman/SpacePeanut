@@ -66,6 +66,32 @@ inline auto GridCIC::get_weights_and_indices(const std::array<float, 3> &pPos) {
   return get_weights_and_indices(pPos, get_lower_index(pPos[0]));
 }
 
+__attribute__((always_inline)) inline CicStencil GridCIC::get_stencil(const std::array<float, 3> &pPos,
+                                       int iXlo) {
+  const auto [fX, fY, fZ, fXX, fYY, fZZ, iX, iY, iZ] =
+      get_weights_and_indices(pPos, iXlo);
+  return {{GridIDX::flatten(iX,   iY,   iZ  ),
+           GridIDX::flatten(iX+1, iY,   iZ  ),
+           GridIDX::flatten(iX,   iY+1, iZ  ),
+           GridIDX::flatten(iX,   iY,   iZ+1),
+           GridIDX::flatten(iX+1, iY+1, iZ  ),
+           GridIDX::flatten(iX+1, iY,   iZ+1),
+           GridIDX::flatten(iX,   iY+1, iZ+1),
+           GridIDX::flatten(iX+1, iY+1, iZ+1)},
+          {fX  * fY  * fZ,
+           fXX * fY  * fZ,
+           fX  * fYY * fZ,
+           fX  * fY  * fZZ,
+           fXX * fYY * fZ,
+           fXX * fY  * fZZ,
+           fX  * fYY * fZZ,
+           fXX * fYY * fZZ}};
+}
+
+__attribute__((always_inline)) inline CicStencil GridCIC::get_stencil(const std::array<float, 3> &pPos) {
+  return get_stencil(pPos, get_lower_index(pPos[0]));
+}
+
 inline std::size_t GridIDX::flatten(int i, int j, int k) {
   // Flatten 3D index from NxNxN grid into 1D linear index
   switch (GridIDX::NGRID) {

@@ -24,7 +24,6 @@ public:
 void init_fftw3f(const std::filesystem::path &wisdom_path = {},
                  const std::filesystem::path &bundled_wisdom_path = {});
 void cleanup_fftw3f();
-int plan_thread_count();
 std::filesystem::path wisdom_file_name();
 void measure_wisdom(const std::filesystem::path &output);
 std::unique_ptr<Plans> create_plans(const int NGRID, float *mass,

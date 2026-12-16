@@ -24,11 +24,11 @@ struct DensityUniforms {
   GLint density_max;
   GLint density_texture;
   GLint color_texture;
+  GLint log_scale;
 };
 
 struct GLResources {
-  GLProgram program_log;
-  GLProgram program_lin;
+  GLProgram program_density;
   GLProgram program_triad;
   GLTexture texture_3D;
   GLTexture texture_color;
@@ -65,7 +65,6 @@ private:
   DensityLimits density_limits;
   std::vector<glm::vec3> color_map;
   GLResources gl;
-  DensityUniforms uniforms_log;
-  DensityUniforms uniforms_lin;
+  DensityUniforms uniforms;
   glm::mat4 triad_view_matrix;
 };

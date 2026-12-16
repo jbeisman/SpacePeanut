@@ -9,14 +9,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 ## Add user options
 ## These are provided here as defaults, but should be set in CMakePresets.json
 option(USE_OPENMP "Enable OpenMP parallelization" OFF)
-option(USE_STD_PARALLEL "Enable C++ std::execution parallelization" OFF)
+option(USE_STD_PARALLEL "Enable TBB parallelization" OFF)
 
 # IMPORTANT -- this needs to stay toward the top of CMake tree
 # Ensure that only one of USE_OPENMP or USE_STD_PARALLEL is set to true
 if (USE_OPENMP AND NOT USE_STD_PARALLEL)
     message(STATUS "USE_OPENMP is true, building with OpenMP parallel support")
 elseif (USE_STD_PARALLEL AND NOT USE_OPENMP)
-    message(STATUS "USE_STD_PARALLEL is true, building with std::execution parallel support")
+    message(STATUS "USE_STD_PARALLEL is true, building with TBB parallel support")
 else()
     message(FATAL_ERROR "ERROR: Incorrect configuration -- Please set only one of USE_STD_PARALLEL or USE_OPENMP to true")
 endif()
@@ -28,11 +28,6 @@ endif()
 
 if (USE_OPENMP)
   add_compile_definitions (USE_OPENMP)
-endif()
-
-if(USE_STD_PARALLEL AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
-  add_compile_options(-fexperimental-library)
-  add_link_options(-fexperimental-library)
 endif()
 
 # Location of user-provided CMake modules

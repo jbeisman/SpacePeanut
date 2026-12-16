@@ -99,20 +99,18 @@ DensityLimits compute_density_limits(
           std::min(percentile(LINEAR_HIGH_FRACTION), maximum)};
 }
 
-template <typename F> void parallel_blocks(std::size_t count, F &&fn) {
-#if defined(USE_STD_PARALLEL)
-  parallel_for_chunks(count, fn);
-#else
-  constexpr std::size_t BLOCK = 65536;
-  const std::ptrdiff_t blocks =
-      static_cast<std::ptrdiff_t>((count + BLOCK - 1) / BLOCK);
-#pragma omp parallel for
-  for (std::ptrdiff_t b = 0; b < blocks; ++b) {
-    const std::size_t begin = static_cast<std::size_t>(b) * BLOCK;
-    fn(begin, std::min(count, begin + BLOCK));
+template <typename F>
+std::optional<std::string> capture_failure(const char *out_of_memory, F &&fn) {
+  try {
+    fn();
+  } catch (const std::bad_alloc &) {
+    return out_of_memory;
+  } catch (const std::exception &e) {
+    return e.what();
   }
-#endif
+  return std::nullopt;
 }
+
 }
 
 std::size_t system_ram_bytes() {
@@ -298,13 +296,13 @@ void SimulationWorker::pack_positions(PackedPosition *out) {
       out[i] = packed;
     }
   };
-  parallel_blocks(count, pack);
+  parallel_for_chunks(count, pack);
 }
 
 void SimulationWorker::copy_density(float *out) {
   const float *in = this->simulator->get_mass_density();
   const std::size_t count = this->simulator->get_mass_density_ref().size();
-  parallel_blocks(count, [in, out](std::size_t begin, std::size_t end) {
+  parallel_for_chunks(count, [in, out](std::size_t begin, std::size_t end) {
     std::copy(in + begin, in + end, out + begin);
   });
 }
@@ -367,25 +365,25 @@ void SimulationWorker::run() {
                   " of memory, but the limit on this machine is " +
                   gigabytes(budget) +
                   " (75% of RAM). Use fewer particles or a smaller grid.";
-      } else try {
-        this->simulator.reset();
-        this->simulator = std::make_unique<ParticleMeshSimulator>(
-            this->wisdom_file, this->bundled_wisdom_file);
-        this->sim_ngrid = params.ngrid;
-        this->sim_gridlen = params.gmax;
-        this->simulator->initialize_simulation(params.redshift, params.nsteps,
-                                               params.nbods, params.ngrid,
-                                               params.gmax, params.init_options);
-        this->fill_metadata(this->back, gen);
-        this->back.positions.resize(
-            static_cast<std::size_t>(this->simulator->get_num_particles()));
-        this->pack_positions(this->back.positions.data());
-        const auto &density = this->simulator->get_mass_density_ref();
-        this->back.density.assign(density.begin(), density.end());
-      } catch (const std::bad_alloc &) {
-        failure = "Not enough memory for this many particles or this grid size.";
-      } catch (const std::exception &e) {
-        failure = e.what();
+      } else {
+        failure = capture_failure(
+            "Not enough memory for this many particles or this grid size.",
+            [&] {
+              this->simulator.reset();
+              this->simulator = std::make_unique<ParticleMeshSimulator>(
+                  this->wisdom_file, this->bundled_wisdom_file);
+              this->sim_ngrid = params.ngrid;
+              this->sim_gridlen = params.gmax;
+              this->simulator->initialize_simulation(params.redshift, params.nsteps,
+                                                     params.nbods, params.ngrid,
+                                                     params.gmax, params.init_options);
+              this->fill_metadata(this->back, gen);
+              this->back.positions.resize(
+                  static_cast<std::size_t>(this->simulator->get_num_particles()));
+              this->pack_positions(this->back.positions.data());
+              const auto &density = this->simulator->get_mass_density_ref();
+              this->back.density.assign(density.begin(), density.end());
+            });
       }
 
       lock.lock();
@@ -409,20 +407,16 @@ void SimulationWorker::run() {
       this->target_in_use = true;
       lock.unlock();
 
-      std::optional<std::string> failure;
-      try {
-        if (dest.position_count !=
-                static_cast<std::size_t>(this->simulator->get_num_particles()) ||
-            dest.density_count != this->simulator->get_mass_density_ref().size()) {
-          throw std::runtime_error("Render buffer size does not match the simulation.");
-        }
-        this->pack_positions(dest.positions);
-        this->copy_density(dest.density);
-      } catch (const std::bad_alloc &) {
-        failure = "Ran out of memory while running the simulation.";
-      } catch (const std::exception &e) {
-        failure = e.what();
-      }
+      std::optional<std::string> failure = capture_failure(
+          "Ran out of memory while running the simulation.", [&] {
+            if (dest.position_count !=
+                    static_cast<std::size_t>(this->simulator->get_num_particles()) ||
+                dest.density_count != this->simulator->get_mass_density_ref().size()) {
+              throw std::runtime_error("Render buffer size does not match the simulation.");
+            }
+            this->pack_positions(dest.positions);
+            this->copy_density(dest.density);
+          });
 
       lock.lock();
       this->target_in_use = false;
@@ -442,15 +436,11 @@ void SimulationWorker::run() {
     const bool reverse = this->reverse_time;
     lock.unlock();
 
-    std::optional<std::string> failure;
-    try {
-      this->simulator->advance_single_timestep(speed, reverse);
-      this->fill_metadata(this->back, gen);
-    } catch (const std::bad_alloc &) {
-      failure = "Ran out of memory while running the simulation.";
-    } catch (const std::exception &e) {
-      failure = e.what();
-    }
+    std::optional<std::string> failure = capture_failure(
+        "Ran out of memory while running the simulation.", [&] {
+          this->simulator->advance_single_timestep(speed, reverse);
+          this->fill_metadata(this->back, gen);
+        });
 
     lock.lock();
     if (failure) {

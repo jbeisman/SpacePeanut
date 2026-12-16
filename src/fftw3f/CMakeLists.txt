@@ -19,9 +19,7 @@ target_sources(fft_utils PUBLIC FILE_SET HEADERS FILES ${FFT_PUBLIC_HH_FILES})
 target_include_directories(fft_utils PUBLIC ${FFTWF_INCLUDES})
 target_link_libraries(fft_utils PUBLIC ${FFTWF_LIBRARIES})
 
-if(USE_OPENMP)
-	target_link_libraries(fft_utils PRIVATE OpenMP::OpenMP_CXX)
-endif()
+target_link_libraries(fft_utils PRIVATE par_utils)
 
 add_executable(fft_wisdom_gen fftw3f_wisdom_gen.cc)
 target_link_libraries(fft_wisdom_gen PRIVATE fft_utils)

@@ -119,24 +119,21 @@ void Renderer::init(const SimulationSnapshot &snapshot) {
   }
   std::filesystem::path base_path = sdl_base_path;
   std::filesystem::path vs_name = base_path / "shaders/vert.glsl";
-  std::filesystem::path fs_lin_name = base_path / "shaders/frag_linear.glsl";
-  std::filesystem::path fs_log_name = base_path / "shaders/frag_log.glsl";
+  std::filesystem::path fs_name = base_path / "shaders/frag_density.glsl";
   std::filesystem::path vs_triad_name = base_path / "shaders/vert_triad.glsl";
   std::filesystem::path fs_triad_name = base_path / "shaders/frag_triad.glsl";
 
-  res.program_lin = create_shader_program(vs_name.c_str(), fs_lin_name.c_str());
-  res.program_log = create_shader_program(vs_name.c_str(), fs_log_name.c_str());
+  res.program_density = create_shader_program(vs_name.c_str(), fs_name.c_str());
   res.program_triad =
       create_shader_program(vs_triad_name.c_str(), fs_triad_name.c_str());
 
   for (const GLProgram *program :
-       {&res.program_lin, &res.program_log, &res.program_triad}) {
+       {&res.program_density, &res.program_triad}) {
     glUniformBlockBinding(program->get(),
                           glGetUniformBlockIndex(program->get(), "UBO"), 0);
   }
 
-  this->uniforms_log = get_density_uniforms(res.program_log.get());
-  this->uniforms_lin = get_density_uniforms(res.program_lin.get());
+  this->uniforms = get_density_uniforms(res.program_density.get());
   this->gl = std::move(res);
 }
 
@@ -149,6 +146,7 @@ DensityUniforms Renderer::get_density_uniforms(GLuint program) {
   u.density_max = glGetUniformLocation(program, "density_max");
   u.density_texture = glGetUniformLocation(program, "densityTexture");
   u.color_texture = glGetUniformLocation(program, "colorMapTexture");
+  u.log_scale = glGetUniformLocation(program, "log_scale");
   return u;
 }
 
@@ -226,8 +224,8 @@ void Renderer::change_color(Color::ColorType color) {
 
 void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scale) {
 
-  const DensityUniforms &u = log_scale ? this->uniforms_log : this->uniforms_lin;
-  glUseProgram(log_scale ? this->gl.program_log.get() : this->gl.program_lin.get());
+  const DensityUniforms &u = this->uniforms;
+  glUseProgram(this->gl.program_density.get());
 
   // Clipping factor
   const float density_min = log_scale ? this->density_limits.log_min
@@ -252,6 +250,7 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
   glUniform1f(u.position_scale, this->gridlen);
   glUniform1f(u.density_min, density_min);
   glUniform1f(u.density_max, clipped_mass_max);
+  glUniform1i(u.log_scale, log_scale);
 
   // Bind textures
   glActiveTexture(GL_TEXTURE0);

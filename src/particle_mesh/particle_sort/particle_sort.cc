@@ -1,5 +1,5 @@
 #include "particle_sort.hh"
-#include "particle_sort_impl.hh"
+#include "parallel_utils.hh"
 #include <algorithm>
 #include <cstdint>
 
@@ -29,7 +29,7 @@ void sort_particles_by_cell(const float GMAX, const int NGRID,
 
   const int nb = std::max(1, std::min(NGRID, BIN_CAP));
   const std::size_t nbins = static_cast<std::size_t>(nb) * nb * nb;
-  const int nchunks = std::max(1, sort_chunk_count());
+  const int nchunks = worker_count();
   const float scale = static_cast<float>(nb) / GMAX;
   const float hi = static_cast<float>(nb - 1);
 
@@ -44,7 +44,7 @@ void sort_particles_by_cell(const float GMAX, const int NGRID,
   uint32_t *const hist = buf.hist.data();
   uint32_t *const range_total = buf.range_total.data();
 
-  for_each_chunk_par(nchunks, [&](int c) {
+  parallel_for_index(nchunks, [&](int c) {
     uint32_t *const h = hist + static_cast<std::size_t>(c) * nbins;
     std::fill(h, h + nbins, 0u);
     const std::size_t pe = chunk_begin(n, c + 1, nchunks);
@@ -59,7 +59,7 @@ void sort_particles_by_cell(const float GMAX, const int NGRID,
     }
   });
 
-  for_each_chunk_par(nchunks, [&](int c) {
+  parallel_for_index(nchunks, [&](int c) {
     const std::size_t be = chunk_begin(nbins, c + 1, nchunks);
     uint32_t sum = 0;
     for (int s = 0; s < nchunks; ++s) {
@@ -76,7 +76,7 @@ void sort_particles_by_cell(const float GMAX, const int NGRID,
     range_total[c + 1] += range_total[c];
   }
 
-  for_each_chunk_par(nchunks, [&](int c) {
+  parallel_for_index(nchunks, [&](int c) {
     const std::size_t be = chunk_begin(nbins, c + 1, nchunks);
     uint32_t run = range_total[c];
     for (std::size_t b = chunk_begin(nbins, c, nchunks); b < be; ++b) {
@@ -89,7 +89,7 @@ void sort_particles_by_cell(const float GMAX, const int NGRID,
     }
   });
 
-  for_each_chunk_par(nchunks, [&](int c) {
+  parallel_for_index(nchunks, [&](int c) {
     uint32_t *const h = hist + static_cast<std::size_t>(c) * nbins;
     const std::size_t pe = chunk_begin(n, c + 1, nchunks);
     for (std::size_t p = chunk_begin(n, c, nchunks); p < pe; ++p) {

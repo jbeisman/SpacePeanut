@@ -1,6 +1,7 @@
 
 #pragma once
 #include <array>
+#include <cstddef>
 
 // Compute and store constant grid information
 struct GridConst {
@@ -34,7 +35,7 @@ public:
   // Set grid for index conversion
   static void set_grid(int ngrid);
   // Convert 3D index to 1D with periodic wrapping
-  static int flatten(int i, int j, int k);
+  static std::size_t flatten(int i, int j, int k);
 };
 
 #include "grid_utils_impl.hh"

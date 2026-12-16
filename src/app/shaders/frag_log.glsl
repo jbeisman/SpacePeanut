@@ -20,7 +20,10 @@ void main() {
     float logDensity = log(max(density, 0.0001));
     float logDensityMin = log(max(density_min, 0.0001));
     float logDensityMax = log(max(density_max, 0.0001));
-    float normalizedDensity = (logDensity - logDensityMin) / (logDensityMax - logDensityMin);
+    float logDensityRange = logDensityMax - logDensityMin;
+    float normalizedDensity = logDensityRange > 0.0
+        ? (logDensity - logDensityMin) / logDensityRange
+        : float(logDensity > logDensityMin);
     normalizedDensity = clamp(normalizedDensity, 0.0, 1.0);
     float paletteSize = float(textureSize(colorMapTexture, 0));
     float paletteCoord = (normalizedDensity * (paletteSize - 1.0) + 0.5) / paletteSize;

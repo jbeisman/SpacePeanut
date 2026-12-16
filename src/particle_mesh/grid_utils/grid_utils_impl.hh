@@ -3,24 +3,30 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <tuple>
 #include <bit>
 
 namespace grid_util {
 
 // Bit-hack index conversion from 3D to 1D
-template <int N> inline int grid_index_3d_to_1d(int i, int j, int k) {
+template <int N> inline std::size_t grid_index_3d_to_1d(int i, int j, int k) {
   // Periodic wrap-around for i,j,k that are outside of 0..N
   // Valid only for N == power of two
   // Assumes row-major storage
   constexpr int MASK = N - 1;
   constexpr int p = std::countr_zero((unsigned int)N); // p from N = 2^p
-  return ( ((i + N) & MASK) << (2 * p) ) + ( ((j + N) & MASK) << p ) + ((k + N) & MASK);
+  return (static_cast<std::size_t>((i + N) & MASK) << (2 * p)) +
+         (static_cast<std::size_t>((j + N) & MASK) << p) +
+         static_cast<std::size_t>((k + N) & MASK);
 }
 
 // Runtime version used when N != power of two
-inline int grid_index_3d_to_1d_runtime(int i, int j, int k, int N) {
-  return ((i + N) % N) * N * N + ((j + N) % N) * N + ((k + N) % N);
+inline std::size_t grid_index_3d_to_1d_runtime(int i, int j, int k, int N) {
+  const std::size_t n = static_cast<std::size_t>(N);
+  return (static_cast<std::size_t>((i + N) % N) * n +
+          static_cast<std::size_t>((j + N) % N)) * n +
+         static_cast<std::size_t>((k + N) % N);
 }
 
 } // namespace grid_util
@@ -60,7 +66,7 @@ inline auto GridCIC::get_weights_and_indices(const std::array<float, 3> &pPos) {
   return get_weights_and_indices(pPos, get_lower_index(pPos[0]));
 }
 
-inline int GridIDX::flatten(int i, int j, int k) {
+inline std::size_t GridIDX::flatten(int i, int j, int k) {
   // Flatten 3D index from NxNxN grid into 1D linear index
   switch (GridIDX::NGRID) {
   case 32:

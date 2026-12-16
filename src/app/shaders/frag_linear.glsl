@@ -17,7 +17,10 @@ void main() {
 
     vec3 texCoord = (vPos - grid_origin) / grid_size;
     float density = texture(densityTexture, texCoord.zyx).r;
-    float normalizedDensity = (density - density_min) / (density_max - density_min);
+    float densityRange = density_max - density_min;
+    float normalizedDensity = densityRange > 0.0
+        ? (density - density_min) / densityRange
+        : float(density > density_min);
     normalizedDensity = clamp(normalizedDensity, 0.0, 1.0);
     float paletteSize = float(textureSize(colorMapTexture, 0));
     float paletteCoord = (normalizedDensity * (paletteSize - 1.0) + 0.5) / paletteSize;

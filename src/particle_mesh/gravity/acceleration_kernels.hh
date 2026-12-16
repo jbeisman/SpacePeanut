@@ -44,7 +44,8 @@ inline void kernel_grid_potential(int NG, int NGH, float kfac, int i, int j,
     (k_squared < std::numeric_limits<float>::epsilon()) ? 0.0f : kfac / k_squared;
 
   // Compute potential in Fourier space
-  int fft_idx = (i * NG  + j) * NGH + k;
+  const std::size_t fft_idx =
+      (static_cast<std::size_t>(i) * NG + j) * NGH + k;
   fMass[fft_idx][0] *= k_squared_inv;
   fMass[fft_idx][1] *= k_squared_inv;
 }
@@ -93,7 +94,7 @@ inline void kernel_part_accel_CIC(const std::array<float, 3> &pos,
   auto [fX, fY, fZ, fXX, fYY, fZZ, iX, iY, iZ] =
       GridCIC::get_weights_and_indices(pos);
   // Collect accelerations from 8 grid cells in stencil
-  const int idx[8] = {
+  const std::size_t idx[8] = {
       GridIDX::flatten(iX,   iY,   iZ  ),
       GridIDX::flatten(iX+1, iY,   iZ  ),
       GridIDX::flatten(iX,   iY+1, iZ  ),

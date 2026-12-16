@@ -25,10 +25,12 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
   pPos = std::vector<std::array<float, 3>>(nbods);
   pVel = std::vector<std::array<float, 3>>(nbods);
   pAcc = std::vector<std::array<float, 3>>(nbods);
-  gAcc = std::vector<std::array<float, 3>>(ngrid * ngrid * ngrid);
-  gPot = std::vector<float, fftwf_allocator<float>>(ngrid * ngrid * ngrid);
-  gMass = std::vector<float, fftwf_allocator<float>>(ngrid * ngrid * ngrid);
-  fMass = std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>>(ngrid * ngrid * (ngrid / 2 + 1));
+  const std::size_t ng = static_cast<std::size_t>(ngrid);
+  const std::size_t ncell = ng * ng * ng;
+  gAcc = std::vector<std::array<float, 3>>(ncell);
+  gPot = std::vector<float, fftwf_allocator<float>>(ncell);
+  gMass = std::vector<float, fftwf_allocator<float>>(ncell);
+  fMass = std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>>(ng * ng * (ng / 2 + 1));
   grid = GridConst(ngrid, gridlength);
   sort_buffers = SortBuffers{};
 }

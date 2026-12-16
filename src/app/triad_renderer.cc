@@ -3,7 +3,7 @@
 
 #include <SDL3/SDL.h>
 
-void Renderer::generate_triad(float GMAX) {
+void Renderer::generate_triad(GLResources &res, float GMAX) {
 
 	// Generate and store view matrix for triad viewport
   this->triad_view_matrix = glm::translate(glm::mat4(1.0f), glm::vec3(0, 0, -0.2f * GMAX));
@@ -32,11 +32,11 @@ void Renderer::generate_triad(float GMAX) {
     }
   }
 
-  glGenVertexArrays(1, &this->triad_VAO);
-  glGenBuffers(1, &this->triad_VBO);
+  res.triad_VAO = make_gl_vertex_array();
+  res.triad_VBO = make_gl_buffer();
 
-  glBindVertexArray(this->triad_VAO);
-  glBindBuffer(GL_ARRAY_BUFFER, this->triad_VBO);
+  glBindVertexArray(res.triad_VAO.get());
+  glBindBuffer(GL_ARRAY_BUFFER, res.triad_VBO.get());
   glBufferData(GL_ARRAY_BUFFER,
                triad_data.size()*sizeof(float),
                triad_data.data(),
@@ -65,7 +65,7 @@ void Renderer::display_triad() {
   glViewport(0, 0, size, size);
 
   // Use triad shader
-  glUseProgram(shader_program_triad);
+  glUseProgram(this->gl.program_triad.get());
 
   // Draw triad over the simulation data
   glClear(GL_DEPTH_BUFFER_BIT);
@@ -74,7 +74,7 @@ void Renderer::display_triad() {
   glm::mat4x4 triad_view_rotation_matrix = triad_view_matrix * this->camera.get_rotation_matrix();
   
   // Update UBO data
-  glBindBuffer(GL_UNIFORM_BUFFER, this->UBO);
+  glBindBuffer(GL_UNIFORM_BUFFER, this->gl.UBO.get());
   glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(glm::mat4),
     glm::value_ptr(triad_view_rotation_matrix));
   glBufferSubData(GL_UNIFORM_BUFFER, sizeof(glm::mat4), sizeof(glm::mat4),
@@ -82,7 +82,7 @@ void Renderer::display_triad() {
   glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
   // Draw triad
-  glBindVertexArray(this->triad_VAO);
+  glBindVertexArray(this->gl.triad_VAO.get());
   glDrawArrays(GL_TRIANGLES, 0, 108);
   glBindVertexArray(0);
 }

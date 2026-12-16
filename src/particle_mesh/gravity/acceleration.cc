@@ -39,7 +39,8 @@ void compute_grid_potential(
   fftwf_execute(fft_plans->c2r_plan);
 
   // Normalize the potential field after inverse DFT
-  const float normfactor = 1.0f / static_cast<float>(NG * NG * NG);
+  const float normfactor =
+      static_cast<float>(1.0 / (static_cast<double>(NG) * NG * NG));
   mult_vec(gPot, normfactor);
 }
 

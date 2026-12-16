@@ -43,8 +43,14 @@ find_package(GLEW REQUIRED)
 find_package(OpenGL REQUIRED)
 find_package(glm REQUIRED)
 find_package(FFTWF REQUIRED)
-find_package(OpenMP REQUIRED)
-find_package(TBB REQUIRED)
+
+if (USE_OPENMP)
+    find_package(OpenMP REQUIRED)
+endif()
+
+if (USE_STD_PARALLEL)
+    find_package(TBB REQUIRED)
+endif()
 
 # Add FFTW libraries to support threading backend 
 if (USE_STD_PARALLEL AND FFTWF_THREADS_LIB)

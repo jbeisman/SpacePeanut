@@ -42,7 +42,9 @@ DensityLimits compute_density_limits(
   const std::size_t stride = (density.size() / TARGET_SAMPLES) | 1;
   for (std::size_t i = 0; i < density.size(); i += stride) {
     const float value = std::max(density[i], DENSITY_FLOOR);
-    histogram[std::bit_cast<std::uint32_t>(value) >> BIN_SHIFT] += density[i];
+    const std::uint32_t bin = std::min<std::uint32_t>(
+        std::bit_cast<std::uint32_t>(value) >> BIN_SHIFT, BIN_COUNT - 1);
+    histogram[bin] += density[i];
     total += density[i];
   }
 
@@ -81,23 +83,14 @@ Renderer::Renderer()
     numbods(0),
     numgrid(0),
     gridlen(0.0f),
-    density_limits{},
-    shader_program_log(0),
-    shader_program_lin(0),
-    shader_program_triad(0),
-    texture_3D(0),
-    texture_color(0),
-    VAO(0),
-    VBO(0),
-    UBO(0),
-    triad_VAO(0),
-    triad_VBO(0)
+    density_limits{}
 {
 }
 
 void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
                     float GMAX, const InitOptions &init_options) {
-  this->release_gl();
+  this->gl = GLResources{};
+  GLResources res;
 
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -119,24 +112,24 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
       compute_density_limits(this->simulator->get_mass_density_ref());
 
   // Generate buffers
-  glGenVertexArrays(1, &this->VAO);
-  glGenBuffers(1, &this->VBO);
-  glGenBuffers(1, &this->UBO);
+  res.VAO = make_gl_vertex_array();
+  res.VBO = make_gl_buffer();
+  res.UBO = make_gl_buffer();
 
   // Bind vertex array
-  glBindVertexArray(this->VAO);
+  glBindVertexArray(res.VAO.get());
   glEnableVertexAttribArray(0);
 
   // Bind vertex buffer and setup data
-  glBindBuffer(GL_ARRAY_BUFFER, this->VBO);
+  glBindBuffer(GL_ARRAY_BUFFER, res.VBO.get());
   glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * this->numbods * 3,
     this->simulator->get_positions(), GL_DYNAMIC_DRAW);
   glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat),
                         nullptr);
 
   // Generate texture for mass density
-  glGenTextures(1, &this->texture_3D);
-  glBindTexture(GL_TEXTURE_3D, this->texture_3D);
+  res.texture_3D = make_gl_texture();
+  glBindTexture(GL_TEXTURE_3D, res.texture_3D.get());
 
   // Set texture parameters
   glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -151,59 +144,53 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
                this->simulator->get_mass_density());
 
   // Color texture
-  glGenTextures(1, &this->texture_color);
-  glBindTexture(GL_TEXTURE_1D, this->texture_color);
+  res.texture_color = make_gl_texture();
+  glBindTexture(GL_TEXTURE_1D, res.texture_color.get());
   glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 
   // Setup uniform buffer
-  glBindBuffer(GL_UNIFORM_BUFFER, this->UBO);
+  glBindBuffer(GL_UNIFORM_BUFFER, res.UBO.get());
   glBufferData(GL_UNIFORM_BUFFER, 2 * sizeof(glm::mat4), nullptr, GL_DYNAMIC_DRAW);
   glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
   // Bind UBO to binding point 0
-  glBindBufferBase(GL_UNIFORM_BUFFER, 0, this->UBO);
+  glBindBufferBase(GL_UNIFORM_BUFFER, 0, res.UBO.get());
 
   // Unbind
   glBindBuffer(GL_ARRAY_BUFFER, 0);
   glBindVertexArray(0);
 
-  this->generate_triad(GMAX);
+  this->generate_triad(res, GMAX);
 
   // Load and compile shaders
-  std::filesystem::path base_path = SDL_GetBasePath();
+  const char *sdl_base_path = SDL_GetBasePath();
+  if (!sdl_base_path) {
+    throw std::runtime_error(std::string("Could not locate shader directory: ") +
+                             SDL_GetError());
+  }
+  std::filesystem::path base_path = sdl_base_path;
   std::filesystem::path vs_name = base_path / "shaders/vert.glsl";
   std::filesystem::path fs_lin_name = base_path / "shaders/frag_linear.glsl";
   std::filesystem::path fs_log_name = base_path / "shaders/frag_log.glsl";
   std::filesystem::path vs_triad_name = base_path / "shaders/vert_triad.glsl";
   std::filesystem::path fs_triad_name = base_path / "shaders/frag_triad.glsl";
 
-  this->shader_program_lin =
-    this->create_shader_program(vs_name.c_str(), fs_lin_name.c_str());
-  glUseProgram(this->shader_program_lin);
-  GLuint blockIndexLin = glGetUniformBlockIndex(this->shader_program_lin, "UBO");
-  glUniformBlockBinding(this->shader_program_lin, blockIndexLin,
-                        0);
+  res.program_lin = create_shader_program(vs_name.c_str(), fs_lin_name.c_str());
+  res.program_log = create_shader_program(vs_name.c_str(), fs_log_name.c_str());
+  res.program_triad =
+      create_shader_program(vs_triad_name.c_str(), fs_triad_name.c_str());
 
-  this->shader_program_log =
-    this->create_shader_program(vs_name.c_str(), fs_log_name.c_str());
-  glUseProgram(this->shader_program_log);
-  GLuint blockIndexLog = glGetUniformBlockIndex(this->shader_program_log, "UBO");
-  glUniformBlockBinding(this->shader_program_log, blockIndexLog,
-                        0);
+  for (const GLProgram *program :
+       {&res.program_lin, &res.program_log, &res.program_triad}) {
+    glUniformBlockBinding(program->get(),
+                          glGetUniformBlockIndex(program->get(), "UBO"), 0);
+  }
 
-  this->shader_program_triad =
-    this->create_shader_program(vs_triad_name.c_str(), fs_triad_name.c_str());
-  glUseProgram(this->shader_program_triad);
-  GLuint blockIndexTriad = glGetUniformBlockIndex(this->shader_program_triad, "UBO");
-  glUniformBlockBinding(this->shader_program_triad, blockIndexTriad,
-                        0);
-
-  // Get uniform locations and store them for later
-  this->uniforms_log = get_density_uniforms(this->shader_program_log);
-  this->uniforms_lin = get_density_uniforms(this->shader_program_lin);
-
+  this->uniforms_log = get_density_uniforms(res.program_log.get());
+  this->uniforms_lin = get_density_uniforms(res.program_lin.get());
+  this->gl = std::move(res);
 }
 
 DensityUniforms Renderer::get_density_uniforms(GLuint program) {
@@ -230,20 +217,20 @@ void Renderer::update(float evolution_speed, bool reverse_time) {
       compute_density_limits(this->simulator->get_mass_density_ref());
 
     // Bind new density data to texture buffer
-    glBindTexture(GL_TEXTURE_3D, this->texture_3D);
+    glBindTexture(GL_TEXTURE_3D, this->gl.texture_3D.get());
     glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, this->numgrid, this->numgrid,
                     this->numgrid, GL_RED, GL_FLOAT,
                     this->simulator->get_mass_density());
 
     // Bind new position data to VBO
-    glBindBuffer(GL_ARRAY_BUFFER, this->VBO);
+    glBindBuffer(GL_ARRAY_BUFFER, this->gl.VBO.get());
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(GLfloat) * this->numbods * 3,
                     this->simulator->get_positions());
 }
 
 void Renderer::change_color(Color::ColorType color) {
   this->color_map = getColormap(color);
-  glBindTexture(GL_TEXTURE_1D, this->texture_color);
+  glBindTexture(GL_TEXTURE_1D, this->gl.texture_color.get());
   glTexImage1D(GL_TEXTURE_1D, 0, GL_RGB, this->color_map.size(), 0, GL_RGB,
                  GL_FLOAT, this->color_map.data());
 }
@@ -251,7 +238,7 @@ void Renderer::change_color(Color::ColorType color) {
 void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scale) {
 
   const DensityUniforms &u = log_scale ? this->uniforms_log : this->uniforms_lin;
-  glUseProgram(log_scale ? this->shader_program_log : this->shader_program_lin);
+  glUseProgram(log_scale ? this->gl.program_log.get() : this->gl.program_lin.get());
 
   // Clipping factor
   const float density_min = log_scale ? this->density_limits.log_min
@@ -261,7 +248,7 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
   float clipped_mass_max = density_max * mass_clip_factor;
 
   // Update UBO data
-  glBindBuffer(GL_UNIFORM_BUFFER, this->UBO);
+  glBindBuffer(GL_UNIFORM_BUFFER, this->gl.UBO.get());
   glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(glm::mat4),
     glm::value_ptr(this->camera.get_view_matrix()));
   glBufferSubData(GL_UNIFORM_BUFFER, sizeof(glm::mat4), sizeof(glm::mat4),
@@ -278,15 +265,15 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
 
   // Bind textures
   glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_3D, this->texture_3D);
+  glBindTexture(GL_TEXTURE_3D, this->gl.texture_3D.get());
   glUniform1i(u.density_texture, 0);
 
   glActiveTexture(GL_TEXTURE1);
-  glBindTexture(GL_TEXTURE_1D, this->texture_color);
+  glBindTexture(GL_TEXTURE_1D, this->gl.texture_color.get());
   glUniform1i(u.color_texture, 1);
 
   // Bind VAO and draw
-  glBindVertexArray(this->VAO);
+  glBindVertexArray(this->gl.VAO.get());
   glDrawArrays(GL_POINTS, 0, this->numbods);
   glBindVertexArray(0);
 
@@ -298,61 +285,7 @@ void Renderer::reset_simulator() {
   this->simulator = std::make_unique<ParticleMeshSimulator>(fft_wisdom_file());
 }
 
-Renderer::~Renderer() {
-  this->release_gl();
-}
-
-void Renderer::release_gl() {
-  if (glDeleteVertexArrays == nullptr) {
-    return;
-  }
-  if (glIsVertexArray(this->VAO)) {
-    glBindVertexArray(this->VAO);
-    glDisableVertexAttribArray(0);
-    glDeleteVertexArrays(1, &this->VAO);
-  }
-  if (glIsVertexArray(this->triad_VAO)) {
-    glBindVertexArray(this->triad_VAO);
-    glDisableVertexAttribArray(0);
-    glDeleteVertexArrays(1, &this->triad_VAO);
-  }
-  if (glIsTexture(this->texture_3D)) {
-    glBindTexture(GL_TEXTURE_3D, 0);
-    glDeleteTextures(1, &this->texture_3D);
-  }
-  if (glIsTexture(this->texture_color)) {
-    glBindTexture(GL_TEXTURE_1D, 0);
-    glDeleteTextures(1, &this->texture_color);
-  }
-  if (glIsProgram(this->shader_program_lin)) {
-    glUseProgram(0);
-    glDeleteProgram(this->shader_program_lin);
-  }
-  if (glIsProgram(this->shader_program_log)) {
-    glUseProgram(0);
-    glDeleteProgram(this->shader_program_log);
-  }
-  if (glIsProgram(this->shader_program_triad)) {
-    glUseProgram(0);
-    glDeleteProgram(this->shader_program_triad);
-  }
-  if (glIsBuffer(this->VBO)) { glDeleteBuffers(1, &this->VBO); }
-  if (glIsBuffer(this->UBO)) { glDeleteBuffers(1, &this->UBO); }
-  if (glIsBuffer(this->triad_VBO)) { glDeleteBuffers(1, &this->triad_VBO); }
-
-  this->VAO = 0;
-  this->triad_VAO = 0;
-  this->texture_3D = 0;
-  this->texture_color = 0;
-  this->shader_program_lin = 0;
-  this->shader_program_log = 0;
-  this->shader_program_triad = 0;
-  this->VBO = 0;
-  this->UBO = 0;
-  this->triad_VBO = 0;
-}
-
-GLuint Renderer::compile_shader(GLenum type, const char *path) {
+GLShader Renderer::compile_shader(GLenum type, const char *path) {
   std::ifstream file(path);
   if (!file.is_open()) {
     throw std::runtime_error("Failed to open shader file: " + std::string(path));
@@ -362,55 +295,40 @@ GLuint Renderer::compile_shader(GLenum type, const char *path) {
   std::string srcStr = buffer.str();
   const char *src = srcStr.c_str();
 
-  GLuint shader = glCreateShader(type);
-  glShaderSource(shader, 1, &src, nullptr);
-  glCompileShader(shader);
+  GLShader shader(glCreateShader(type));
+  glShaderSource(shader.get(), 1, &src, nullptr);
+  glCompileShader(shader.get());
 
-  // Error checking
   GLint success;
-  glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
+  glGetShaderiv(shader.get(), GL_COMPILE_STATUS, &success);
   if (!success) {
     constexpr size_t LOG_SIZE = 512;
     char info[LOG_SIZE];
-    glGetShaderInfoLog(shader, LOG_SIZE, nullptr, info);
-    glDeleteShader(shader);
+    glGetShaderInfoLog(shader.get(), LOG_SIZE, nullptr, info);
     throw std::runtime_error("Shader compile error in " + std::string(path) + ": " + info);
   }
 
   return shader;
 }
 
-GLuint Renderer::create_shader_program(const char *vertexPath,
-                                     const char *fragmentPath) {
-  GLuint vs = this->compile_shader(GL_VERTEX_SHADER, vertexPath);
-  GLuint fs = 0;
-  try {
-    fs = this->compile_shader(GL_FRAGMENT_SHADER, fragmentPath);
-  } catch (...) {
-    glDeleteShader(vs);
-    throw;
-  }
+GLProgram Renderer::create_shader_program(const char *vertexPath,
+                                          const char *fragmentPath) {
+  GLShader vs = compile_shader(GL_VERTEX_SHADER, vertexPath);
+  GLShader fs = compile_shader(GL_FRAGMENT_SHADER, fragmentPath);
 
-  GLuint program = glCreateProgram();
-  glAttachShader(program, vs);
-  glAttachShader(program, fs);
-  glLinkProgram(program);
+  GLProgram program(glCreateProgram());
+  glAttachShader(program.get(), vs.get());
+  glAttachShader(program.get(), fs.get());
+  glLinkProgram(program.get());
 
-  // Error checking
   GLint success;
-  glGetProgramiv(program, GL_LINK_STATUS, &success);
+  glGetProgramiv(program.get(), GL_LINK_STATUS, &success);
   if (!success) {
     constexpr size_t LOG_SIZE = 512;
     char info[LOG_SIZE];
-    glGetProgramInfoLog(program, LOG_SIZE, nullptr, info);
-    glDeleteProgram(program);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
+    glGetProgramInfoLog(program.get(), LOG_SIZE, nullptr, info);
     throw std::runtime_error(std::string("Shader link error: ") + info);
   }
 
-  glDeleteShader(vs);
-  glDeleteShader(fs);
   return program;
 }
-

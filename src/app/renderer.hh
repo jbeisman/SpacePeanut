@@ -7,6 +7,7 @@
 
 #include "color_palette.hh"
 #include "camera.hh"
+#include "gl_handle.hh"
 #include "simulator.hh"
 
 #include <GL/glew.h>
@@ -22,6 +23,19 @@ struct DensityUniforms {
   GLint color_texture;
 };
 
+struct GLResources {
+  GLProgram program_log;
+  GLProgram program_lin;
+  GLProgram program_triad;
+  GLTexture texture_3D;
+  GLTexture texture_color;
+  GLVertexArray VAO;
+  GLBuffer VBO;
+  GLBuffer UBO;
+  GLVertexArray triad_VAO;
+  GLBuffer triad_VBO;
+};
+
 struct DensityLimits {
   float log_min;
   float log_max;
@@ -32,7 +46,6 @@ struct DensityLimits {
 class Renderer {
 public:
   Renderer();
-  ~Renderer();
   void init(double RSHIFT, int NSTEPS, int NBODS, int NGRID, float GMAX,
             const InitOptions &init_options);
   void change_color(Color::ColorType color);
@@ -42,11 +55,11 @@ public:
   Camera camera;
   double current_redshift;
 private:
-  void release_gl();
-  void generate_triad(float gmax);
+  void generate_triad(GLResources &res, float gmax);
   void display_triad();
-  GLuint compile_shader(GLenum type, const char *path);
-  GLuint create_shader_program(const char *vertexPath, const char *fragmentPath);
+  static GLShader compile_shader(GLenum type, const char *path);
+  static GLProgram create_shader_program(const char *vertexPath,
+                                         const char *fragmentPath);
   static DensityUniforms get_density_uniforms(GLuint program);
   std::unique_ptr<ParticleMeshSimulator> simulator;
   int numbods;
@@ -54,16 +67,7 @@ private:
   float gridlen;
   DensityLimits density_limits;
   std::vector<glm::vec3> color_map;
-  GLuint shader_program_log;
-  GLuint shader_program_lin;
-  GLuint shader_program_triad;
-  GLuint texture_3D;
-  GLuint texture_color;
-  GLuint VAO;
-  GLuint VBO;
-  GLuint UBO;
-  GLuint triad_VAO;
-  GLuint triad_VBO;
+  GLResources gl;
   DensityUniforms uniforms_log;
   DensityUniforms uniforms_lin;
   glm::mat4 triad_view_matrix;

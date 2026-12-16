@@ -58,7 +58,8 @@ void renderUI(AppState* app) {
       }
 
       ImGui::InputFloat("Grid length", &app->gmax);
-      if (app->gmax <= 0.0f) app->gmax = 128.0f;
+      if (!(app->gmax > 0.0f)) app->gmax = 128.0f;
+      if (app->gmax > 1.0e6f) app->gmax = 1.0e6f;
 
       ImGui::InputDouble("Redshift value", &app->rshift);
       if (app->rshift <= 0.0) app->rshift = 50.0;

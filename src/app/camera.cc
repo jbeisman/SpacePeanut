@@ -1,7 +1,13 @@
 
 #include "camera.hh"
 #include <SDL3/SDL.h>
+#include <algorithm>
+#include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
+
+Camera::Camera()
+    : Camera(glm::vec3(1.1f, 1.0f, -1.5f), glm::vec3(0.5f),
+             glm::vec3(0.0f, 1.0f, 0.0f)) {}
 
 Camera::Camera(glm::vec3 camera_position, glm::vec3 look_at, glm::vec3 up_vec)
     : cam_pos(std::move(camera_position)), look_at(std::move(look_at)),
@@ -79,7 +85,8 @@ void Camera::update_zoom(float scroll_offset) {
   float new_distance = distance - zoom_amount;
 
   const float min_zoom_distance = 3.0f;
-  const float max_zoom_distance = 10.0f * glm::length(look_at_pos);
+  const float max_zoom_distance =
+      std::max(10.0f * glm::length(look_at_pos), min_zoom_distance);
   new_distance =
       glm::clamp(new_distance, min_zoom_distance, max_zoom_distance);
 

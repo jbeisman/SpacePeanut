@@ -5,7 +5,7 @@
 
 class Camera {
 public:
-  Camera() = default;
+  Camera();
   Camera(glm::vec3 camera_position, glm::vec3 look_at, glm::vec3 up_vec);
   void start_drag(const glm::vec2 &mouse_pos);
   void end_drag();
@@ -23,11 +23,11 @@ public:
   glm::vec3 get_right_vec() const;
   glm::mat4x4 get_rotation_matrix() const;
 private:
-  glm::mat4x4 view_matrix;
-  glm::vec3 cam_pos;
-  glm::vec3 look_at;
-  glm::vec3 up_vector;
-  glm::vec2 prev_mouse_pos;
+  glm::mat4x4 view_matrix{1.0f};
+  glm::vec3 cam_pos{0.0f};
+  glm::vec3 look_at{0.0f};
+  glm::vec3 up_vector{0.0f, 1.0f, 0.0f};
+  glm::vec2 prev_mouse_pos{0.0f};
   bool is_drag{false};
   float zoom_sensitivity{1.0f};
   float zoom_acceleration{1.0f};

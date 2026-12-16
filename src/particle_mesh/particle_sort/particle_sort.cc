@@ -11,6 +11,12 @@ inline std::size_t chunk_begin(std::size_t n, int c, int nchunks) {
   return n * static_cast<std::size_t>(c) / static_cast<std::size_t>(nchunks);
 }
 
+inline int bin_index(float v, float hi) {
+  if (!(v > 0.0f)) return 0;
+  if (!(v < hi)) return static_cast<int>(hi);
+  return static_cast<int>(v);
+}
+
 }
 
 void sort_particles_by_cell(const float GMAX, const int NGRID,
@@ -44,9 +50,9 @@ void sort_particles_by_cell(const float GMAX, const int NGRID,
     const std::size_t pe = chunk_begin(n, c + 1, nchunks);
     for (std::size_t p = chunk_begin(n, c, nchunks); p < pe; ++p) {
       const auto &x = pPos[p];
-      const int i = static_cast<int>(std::clamp(x[0] * scale, 0.0f, hi));
-      const int j = static_cast<int>(std::clamp(x[1] * scale, 0.0f, hi));
-      const int k = static_cast<int>(std::clamp(x[2] * scale, 0.0f, hi));
+      const int i = bin_index(x[0] * scale, hi);
+      const int j = bin_index(x[1] * scale, hi);
+      const int k = bin_index(x[2] * scale, hi);
       const uint32_t b = (static_cast<uint32_t>(i) * nb + j) * nb + k;
       key[p] = b;
       ++h[b];

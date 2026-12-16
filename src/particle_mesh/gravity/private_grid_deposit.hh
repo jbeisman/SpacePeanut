@@ -96,7 +96,7 @@ inline void reuse_pages([[maybe_unused]] float *b, [[maybe_unused]] float *e) {
 }
 
 template <typename ParFor>
-int deposit_mass_private(const int NG, const float CVOL_INV,
+int deposit_mass_private(const int NG, const float PARTICLE_WEIGHT,
                           const std::vector<std::array<float, 3>> &pPos,
                           float *gMD, const int nthreads, PrivateGrids &grids,
                           ParFor &&par_for) {
@@ -164,7 +164,7 @@ int deposit_mass_private(const int NG, const float CVOL_INV,
       hi = std::max(hi, ix);
       slo = std::min(slo, sx);
       shi = std::max(shi, sx);
-      kernel_grid_mass_CIC(CVOL_INV, pP[p], ix, g);
+      kernel_grid_mass_CIC(PARTICLE_WEIGHT, pP[p], ix, g);
     }
     span[c] = shi - slo < hi - lo
                   ? std::array<int, 2>{slo - half, shi - half + 1}

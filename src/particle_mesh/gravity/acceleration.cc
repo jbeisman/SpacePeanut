@@ -10,10 +10,12 @@
 int compute_grid_mass_distribution(
     const GridConst &grid, const std::vector<std::array<float, 3>> &pPos,
     std::vector<float, fftwf_allocator<float>> &gMass) {
-  const float CVOL_INV = 1.0 / (grid.CLEN * grid.CLEN * grid.CLEN);
+  const double NG = grid.NGRID;
+  const float PARTICLE_WEIGHT =
+      static_cast<float>(NG * NG * NG / static_cast<double>(pPos.size()));
 
   // Distribute particle mass onto grid
-  return compute_grid_mass_distribution_par(grid.NGRID, CVOL_INV, pPos,
+  return compute_grid_mass_distribution_par(grid.NGRID, PARTICLE_WEIGHT, pPos,
                                             gMass.data());
 }
 

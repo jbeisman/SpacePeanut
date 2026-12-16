@@ -56,7 +56,7 @@ void ParticleMeshSimulator::advance_single_timestep(float evolution_speed, bool 
 
   if (run_step)
   {
-    this->pm_system->integrate_timestep(static_cast<float>(dt), static_cast<float>(space_time.get_time_current()), evolution_speed);
+    this->pm_system->integrate_timestep(static_cast<float>(dt), space_time.get_time_current(), evolution_speed);
     this->space_time.update_time(dt);
   }
 }

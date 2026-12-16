@@ -12,7 +12,7 @@ backend.
 */
 
 int compute_grid_mass_distribution_par(
-    const int NG, const float CVOL_INV,
+    const int NG, const float PARTICLE_WEIGHT,
     const std::vector<std::array<float, 3>> &pPos, float *gMD);
 
 void compute_grid_potential_par(

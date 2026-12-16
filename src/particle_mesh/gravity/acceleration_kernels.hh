@@ -13,22 +13,21 @@ Acceleration kernel code that gets called from inner loops.
 */
 
 // Cloud-in-cell mass density distribution
-inline void kernel_grid_mass_CIC(float CVOL_INV,
+inline void kernel_grid_mass_CIC(float PARTICLE_WEIGHT,
                                  const std::array<float, 3> &pos, int iXlo,
                                  float *gMD) {
   // Get cloud-in-cell weights (6 float) and indices (3 int)
   auto [fX, fY, fZ, fXX, fYY, fZZ, iX, iY, iZ] =
       GridCIC::get_weights_and_indices(pos, iXlo);
   // Distribute particle mass to 8 grid cells in stencil
-  // 10.0 represents constant mass   TODO -- improve mass handling
-  gMD[GridIDX::flatten(iX  , iY  , iZ  )] += (fX  * fY  * fZ  * CVOL_INV);
-  gMD[GridIDX::flatten(iX+1, iY  , iZ  )] += (fXX * fY  * fZ  * CVOL_INV);
-  gMD[GridIDX::flatten(iX  , iY+1, iZ  )] += (fX  * fYY * fZ  * CVOL_INV);
-  gMD[GridIDX::flatten(iX  , iY  , iZ+1)] += (fX  * fY  * fZZ * CVOL_INV);
-  gMD[GridIDX::flatten(iX+1, iY+1, iZ  )] += (fXX * fYY * fZ  * CVOL_INV);
-  gMD[GridIDX::flatten(iX+1, iY  , iZ+1)] += (fXX * fY  * fZZ * CVOL_INV);
-  gMD[GridIDX::flatten(iX  , iY+1, iZ+1)] += (fX  * fYY * fZZ * CVOL_INV);
-  gMD[GridIDX::flatten(iX+1, iY+1, iZ+1)] += (fXX * fYY * fZZ * CVOL_INV);
+  gMD[GridIDX::flatten(iX  , iY  , iZ  )] += (fX  * fY  * fZ  * PARTICLE_WEIGHT);
+  gMD[GridIDX::flatten(iX+1, iY  , iZ  )] += (fXX * fY  * fZ  * PARTICLE_WEIGHT);
+  gMD[GridIDX::flatten(iX  , iY+1, iZ  )] += (fX  * fYY * fZ  * PARTICLE_WEIGHT);
+  gMD[GridIDX::flatten(iX  , iY  , iZ+1)] += (fX  * fY  * fZZ * PARTICLE_WEIGHT);
+  gMD[GridIDX::flatten(iX+1, iY+1, iZ  )] += (fXX * fYY * fZ  * PARTICLE_WEIGHT);
+  gMD[GridIDX::flatten(iX+1, iY  , iZ+1)] += (fXX * fY  * fZZ * PARTICLE_WEIGHT);
+  gMD[GridIDX::flatten(iX  , iY+1, iZ+1)] += (fX  * fYY * fZZ * PARTICLE_WEIGHT);
+  gMD[GridIDX::flatten(iX+1, iY+1, iZ+1)] += (fXX * fYY * fZZ * PARTICLE_WEIGHT);
 }
 
 // Solve Poisson's equation for gravitational potential in Fourier Space

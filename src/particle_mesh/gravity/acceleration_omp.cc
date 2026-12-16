@@ -11,10 +11,10 @@ PrivateGrids private_grids;
 }
 
 int compute_grid_mass_distribution_par(
-    const int NG, const float CVOL_INV,
+    const int NG, const float PARTICLE_WEIGHT,
     const std::vector<std::array<float, 3>> &pPos, float *gMD) {
   return deposit_mass_private(
-      NG, CVOL_INV, pPos, gMD, omp_get_max_threads(), private_grids,
+      NG, PARTICLE_WEIGHT, pPos, gMD, omp_get_max_threads(), private_grids,
       [](const int n, const auto &fn) {
 #pragma omp parallel for schedule(static, 1)
         for (int c = 0; c < n; ++c) {

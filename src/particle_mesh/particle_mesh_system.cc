@@ -56,9 +56,9 @@ void ParticleMeshSystem::initialize_system(const float vmin, const float vmax,
   mult_vec3(pVel, time_scale2);
 }
 
-void ParticleMeshSystem::integrate_timestep(const float dt, float time, float speed) {
+void ParticleMeshSystem::integrate_timestep(const float dt, const double time, float speed) {
   const float half_dt = dt / 2;
-  float time_scale = exp(time);
+  float time_scale = std::exp(time);
   float const_factor = speed * half_dt / compute_H(time_scale);
 
   // Update velocity to time t + dt/2 using time t acceleration
@@ -67,8 +67,7 @@ void ParticleMeshSystem::integrate_timestep(const float dt, float time, float sp
   timer.end("update_particle_velocity");
 
   // Update position to time t + dt using time t + dt/2 velocity
-  time += half_dt;
-  time_scale = exp(time);
+  time_scale = std::exp(time + half_dt);
   const_factor = dt / (compute_H(time_scale) * time_scale * time_scale);
   timer.start("update_particle_position");
   update_particle(const_factor, pVel, pPos);
@@ -86,6 +85,7 @@ void ParticleMeshSystem::integrate_timestep(const float dt, float time, float sp
   }
 
   // Calculate particle accelerations at time t + dt using positions at time t + dt
+  time_scale = std::exp(time + dt);
   timer.start("get_acceleration");
   get_acceleration(time_scale);
   timer.end("get_acceleration");

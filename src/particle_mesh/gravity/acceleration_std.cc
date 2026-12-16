@@ -15,7 +15,7 @@ PrivateGrids private_grids;
 }
 
 int compute_grid_mass_distribution_par(
-    const int NG, const float CVOL_INV,
+    const int NG, const float PARTICLE_WEIGHT,
     const std::vector<std::array<float, 3>> &pPos, float *gMD) {
   const auto par_for = [](const int n, const auto &fn) {
     parallel_for_chunks(static_cast<std::size_t>(n),
@@ -27,7 +27,7 @@ int compute_grid_mass_distribution_par(
   };
   const int nthreads =
       static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-  return deposit_mass_private(NG, CVOL_INV, pPos, gMD, nthreads, private_grids,
+  return deposit_mass_private(NG, PARTICLE_WEIGHT, pPos, gMD, nthreads, private_grids,
                               par_for);
 }
 

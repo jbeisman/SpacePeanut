@@ -80,7 +80,6 @@ public:
 
   // Simulation redshift for output display
   double current_redshift{0.0};
-  int active_particles{0};
   std::string error_message;
 
 private:

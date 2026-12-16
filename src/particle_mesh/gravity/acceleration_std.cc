@@ -5,8 +5,6 @@
 #include "private_grid_deposit.hh"
 #include <algorithm>
 #include <array>
-#include <execution>
-#include <numeric>
 #include <thread>
 #include <vector>
 
@@ -34,16 +32,16 @@ int compute_grid_mass_distribution_par(
 void compute_grid_potential_par(
     const int NG, const int NGH, const float kfac,
     fftwf_complex *fMass) {
-  std::vector<int> rows(NG * NG);
-  std::iota(rows.begin(), rows.end(), 0);
-  std::for_each(std::execution::par_unseq, rows.begin(), rows.end(),
-                [NG, NGH, kfac, fMass](int ij) {
-                  const int i = ij / NG;
-                  const int j = ij % NG;
-                  for (int k = 0; k < NGH; ++k) {
-                    kernel_grid_potential(NG, NGH, kfac, i, j, k, fMass);
-                  }
-                });
+  parallel_for_chunks(static_cast<std::size_t>(NG) * NG,
+                      [NG, NGH, kfac, fMass](std::size_t b, std::size_t e) {
+                        for (std::size_t ij = b; ij < e; ++ij) {
+                          const int i = static_cast<int>(ij / NG);
+                          const int j = static_cast<int>(ij % NG);
+                          for (int k = 0; k < NGH; ++k) {
+                            kernel_grid_potential(NG, NGH, kfac, i, j, k, fMass);
+                          }
+                        }
+                      });
 }
 
 void compute_grid_acceleration_par(
@@ -54,12 +52,14 @@ void compute_grid_acceleration_par(
   auto *gA = gAcc.data();
   const float dnom = 1.0 / (CLEN * 12.0);
 
-  std::vector<int> rows(NG * NG);
-  std::iota(rows.begin(), rows.end(), 0);
-  std::for_each(std::execution::par_unseq, rows.begin(), rows.end(),
-                [NG, dnom, gP, gA](int ij) {
-                  kernel_grid_accel_row(NG, ij / NG, ij % NG, dnom, gP, gA);
-                });
+  parallel_for_chunks(static_cast<std::size_t>(NG) * NG,
+                      [NG, dnom, gP, gA](std::size_t b, std::size_t e) {
+                        for (std::size_t ij = b; ij < e; ++ij) {
+                          kernel_grid_accel_row(NG, static_cast<int>(ij / NG),
+                                                static_cast<int>(ij % NG), dnom,
+                                                gP, gA);
+                        }
+                      });
 }
 
 void compute_particle_acceleration_par(

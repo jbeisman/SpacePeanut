@@ -23,7 +23,6 @@ void AppState::initializeSimulation() {
 		return;
 	}
 	this->error_message.clear();
-	this->active_particles = this->renderer->num_particles();
 	this->sim_initialized = true;
 	this->current_redshift = this->renderer->current_redshift;
 }

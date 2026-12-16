@@ -41,7 +41,6 @@ public:
   void reset_simulator();
   Camera camera;
   double current_redshift;
-  int num_particles() const { return numbods; }
 private:
   void release_gl();
   void generate_triad(float gmax);

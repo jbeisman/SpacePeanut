@@ -30,6 +30,7 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
   gMass = std::vector<float, fftwf_allocator<float>>(ngrid * ngrid * ngrid);
   fMass = std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>>(ngrid * ngrid * (ngrid / 2 + 1));
   grid = GridConst(ngrid, gridlength);
+  sort_buffers = SortBuffers{};
 }
 
 void ParticleMeshSystem::initialize_system(const float time_scale,
@@ -91,7 +92,7 @@ void ParticleMeshSystem::integrate_timestep(const float dt, const double time, f
 }
 
 void ParticleMeshSystem::sort_particles() {
-  sort_particles_by_cell(grid.GMAX, grid.NGRID, pPos, pVel, pAcc);
+  sort_particles_by_cell(grid.GMAX, grid.NGRID, pPos, pVel, pAcc, sort_buffers);
   steps_since_sort = 0;
   slab_baseline_pending = true;
   resort_pending = false;

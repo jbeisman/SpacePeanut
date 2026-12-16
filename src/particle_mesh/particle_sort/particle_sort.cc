@@ -7,17 +7,6 @@ namespace {
 
 constexpr int BIN_CAP = 32;
 
-struct SortBuffers {
-  std::vector<uint32_t> key;
-  std::vector<uint32_t> hist;
-  std::vector<uint32_t> range_total;
-  std::vector<std::array<float, 3>> pos;
-  std::vector<std::array<float, 3>> vel;
-  std::vector<std::array<float, 3>> acc;
-};
-
-SortBuffers buf;
-
 inline std::size_t chunk_begin(std::size_t n, int c, int nchunks) {
   return n * static_cast<std::size_t>(c) / static_cast<std::size_t>(nchunks);
 }
@@ -27,7 +16,8 @@ inline std::size_t chunk_begin(std::size_t n, int c, int nchunks) {
 void sort_particles_by_cell(const float GMAX, const int NGRID,
                             std::vector<std::array<float, 3>> &pPos,
                             std::vector<std::array<float, 3>> &pVel,
-                            std::vector<std::array<float, 3>> &pAcc) {
+                            std::vector<std::array<float, 3>> &pAcc,
+                            SortBuffers &buf) {
   const std::size_t n = pPos.size();
   if (n == 0) return;
 

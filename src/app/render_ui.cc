@@ -129,7 +129,6 @@ void renderUI(AppState* app) {
     ImGui::SeparatorText("RUNTIME OUTPUT");
 
       ImGui::Text("Current redshift value %.3f", app->current_redshift);
-      ImGui::Text("Particles simulated %d", app->sim_initialized ? app->active_particles : 0);
 
       ImGui::Text("%.3f ms/frame (%.1f FPS)",
                 1000.0f / io.Framerate, io.Framerate);

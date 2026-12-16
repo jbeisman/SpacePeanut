@@ -58,7 +58,7 @@ std::pair<float, float> minmax_vec_elems_par(const T &inVec) {
 
   float min_val = std::numeric_limits<float>::max(); // Initialize min_val to a
                                                      // very large number
-  float max_val = std::numeric_limits<float>::min(); // Initialize max_val to a
+  float max_val = std::numeric_limits<float>::lowest(); // Initialize max_val to a
                                                      // very small number
 
 #pragma omp parallel for reduction(min : min_val) reduction(max : max_val)

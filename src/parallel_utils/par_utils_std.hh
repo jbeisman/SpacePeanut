@@ -3,35 +3,21 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cstddef>
 #include <execution>
 #include <limits>
 #include <numeric>
-#include <thread>
+#include <tbb/blocked_range.h>
+#include <tbb/parallel_for.h>
 #include <utility>
 #include <vector>
 
 template <typename F> void parallel_for_chunks(const std::size_t n, F &&fn) {
-  const std::size_t nthreads = std::max(1u, std::thread::hardware_concurrency());
-  const std::size_t nchunks = std::min(n, 4 * nthreads);
-  if (nchunks == 0) return;
-  std::atomic<std::size_t> next{0};
-  auto work = [&]() {
-    for (std::size_t c = next++; c < nchunks; c = next++) {
-      fn(n * c / nchunks, n * (c + 1) / nchunks);
-    }
-  };
-  std::vector<std::thread> threads;
-  const std::size_t nspawn = std::min(nchunks, nthreads) - 1;
-  threads.reserve(nspawn);
-  for (std::size_t t = 0; t < nspawn; ++t) {
-    threads.emplace_back(work);
-  }
-  work();
-  for (auto &t : threads) {
-    t.join();
-  }
+  if (n == 0) return;
+  tbb::parallel_for(tbb::blocked_range<std::size_t>(0, n),
+                    [&fn](const tbb::blocked_range<std::size_t> &r) {
+                      fn(r.begin(), r.end());
+                    });
 }
 
 template <typename T> void assign_vec_par(T &vec, const float val) {

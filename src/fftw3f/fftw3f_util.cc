@@ -46,6 +46,7 @@ fft_util::create_plans(const int NGRID, float *mass, float *potential,
       fftwf_plan_dft_c2r_3d(NGRID, NGRID, NGRID, mass_fft, potential, FFTW_MEASURE);
 
   if (!c2r_plan) {
+    fftwf_destroy_plan(r2c_plan);
     throw std::runtime_error("Failed to initialize FFTW float C2R plan.");
   }
 
@@ -60,6 +61,6 @@ fft_util::Plans::Plans(fftwf_plan r2c, fftwf_plan c2r)
   : r2c_plan(r2c), c2r_plan(c2r) {}
 
 fft_util::Plans::~Plans() {
-  fftwf_destroy_plan(this->r2c_plan);
-  fftwf_destroy_plan(this->c2r_plan);
+  if (this->r2c_plan) fftwf_destroy_plan(this->r2c_plan);
+  if (this->c2r_plan) fftwf_destroy_plan(this->c2r_plan);
 }

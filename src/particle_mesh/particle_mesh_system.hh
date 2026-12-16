@@ -6,6 +6,7 @@
 #include <complex>
 #include "grid_utils.hh"
 #include "initial_conditions.hh"
+#include "particle_sort.hh"
 #include "time_logger.hh"
 #include <array>
 #include <vector>
@@ -33,6 +34,7 @@ private:
   std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> fMass; // fftw3 float32 complex type - used in DFTs
   std::unique_ptr<fft_util::Plans> fft_plans;                       // struct containing fftw3 plans
   GridConst grid;                                                   // grid metadata
+  SortBuffers sort_buffers;
   int steps_since_sort = 0;
   int sorted_slabs = 0;
   bool slab_baseline_pending = true;

@@ -4,6 +4,9 @@
 #include "renderer.hh"
 #include <GL/glew.h>
 #include <glm/glm.hpp>
+#include <chrono>
+#include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -31,10 +34,11 @@ public:
 
   // Simulation and rendering control functions
   void initializeSimulation();
-  void updateSimulation();
+  void pollSimulation();
   void displaySimulation(float aspect_ratio);
   void resetSimulation();
   void changeColors();
+  void recordFrame();
 
   // Input callback functions
   void dragStart(const glm::vec2 &mouse_pos);
@@ -60,6 +64,7 @@ public:
 
   // Program controls
   bool sim_initialized{false};
+  bool sim_initializing{false};
   bool execute_sim_init{false};
   bool pause_state{true};
   bool mouse_dragging{false};
@@ -80,13 +85,19 @@ public:
 
   // Simulation redshift for output display
   double current_redshift{0.0};
+  float frames_per_second{0.0f};
   std::string error_message;
 
 private:
   void handleSimulationError(const std::string &message);
 
-	// Renderer - includes simulator, camera, and all simulation state
+  std::deque<std::chrono::steady_clock::time_point> frame_times;
+  bool new_sim_frame{false};
+  bool counting_sim_frames{false};
+
+  std::uint64_t sim_generation{0};
   std::unique_ptr<Renderer> renderer;
+  std::unique_ptr<SimulationWorker> worker;
 };
 
 void renderUI(AppState* app);

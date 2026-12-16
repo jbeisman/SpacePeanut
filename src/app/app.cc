@@ -71,7 +71,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
   }
 
   SDL_GL_MakeCurrent(app->window_ptr, app->context_ptr);
-  SDL_GL_SetSwapInterval(-1); // Enable adaptive vsync
+  if (!SDL_GL_SetSwapInterval(-1) && !SDL_GL_SetSwapInterval(1)) {
+    SDL_Log("Could not enable vsync: %s", SDL_GetError());
+  }
   SDL_SetWindowPosition(app->window_ptr, SDL_WINDOWPOS_CENTERED,
                         SDL_WINDOWPOS_CENTERED);
   SDL_ShowWindow(app->window_ptr);
@@ -209,27 +211,23 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
                 app->clear_color.w);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-  // Initialize renderer, simulation, camera
-  if (app->execute_sim_init && !app->sim_initialized) {
+  if (app->execute_sim_init && !app->sim_initialized && !app->sim_initializing) {
     app->initializeSimulation();
   }
 
-  // Change color palette if user changes
+  app->pollSimulation();
+
   if (app->sim_initialized && app->change_color_palette) {
     app->changeColors();
   }
 
   if (app->sim_initialized) {
-
-    // Run simulation and update data buffers
-    app->updateSimulation();
-
-    // Display simulation data
     app->displaySimulation(aspect_ratio);
   }
 
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
   SDL_GL_SwapWindow(app->window_ptr);
+  app->recordFrame();
 
   return SDL_APP_CONTINUE;
 }

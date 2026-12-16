@@ -8,9 +8,11 @@ layout(std140) uniform UBO {
     mat4 projection;
 };
 
+uniform float position_scale;
+
 out vec3 vPos;
 
 void main() {
-    vPos = aPos;
-    gl_Position = projection * view * vec4(aPos, 1.0);
+    vPos = aPos * position_scale;
+    gl_Position = projection * view * vec4(vPos, 1.0);
 }

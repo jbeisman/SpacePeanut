@@ -1,0 +1,355 @@
+#include "simulation_worker.hh"
+#include "parallel_utils.hh"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <exception>
+#include <new>
+#include <stdexcept>
+#include <utility>
+
+#include <SDL3/SDL.h>
+
+namespace {
+std::filesystem::path fft_wisdom_file() {
+  char *pref_path = SDL_GetPrefPath("SpacePeanut", "SpacePeanut");
+  if (!pref_path) {
+    return {};
+  }
+  std::filesystem::path wisdom_file = std::filesystem::path(pref_path) / "fftwf_wisdom";
+  SDL_free(pref_path);
+  return wisdom_file;
+}
+
+DensityLimits compute_density_limits(
+    const std::vector<float, fftwf_allocator<float>> &density) {
+  constexpr std::size_t BIN_COUNT = 4096;
+  constexpr int BIN_SHIFT = 19;
+  constexpr std::size_t TARGET_SAMPLES = 262144;
+  constexpr float DENSITY_FLOOR = 0.0001f;
+  constexpr double LOG_LOW_FRACTION = 0.01;
+  constexpr double LOG_HIGH_FRACTION = 0.995;
+  constexpr double LINEAR_HIGH_FRACTION = 0.95;
+
+  auto [minimum, maximum] = minmax_vec_elems(density);
+
+  std::array<double, BIN_COUNT> histogram{};
+  double total = 0.0;
+  const std::size_t stride = (density.size() / TARGET_SAMPLES) | 1;
+  for (std::size_t i = 0; i < density.size(); i += stride) {
+    const float value = std::max(density[i], DENSITY_FLOOR);
+    const std::uint32_t bin = std::min<std::uint32_t>(
+        std::bit_cast<std::uint32_t>(value) >> BIN_SHIFT, BIN_COUNT - 1);
+    histogram[bin] += density[i];
+    total += density[i];
+  }
+
+  if (total <= 0.0) {
+    return {minimum, maximum, minimum, maximum};
+  }
+
+  const auto percentile = [&histogram, total, maximum](double fraction) {
+    const auto bin_edge = [](std::uint32_t bin) {
+      return std::bit_cast<float>(bin << BIN_SHIFT);
+    };
+    const double target = fraction * total;
+    double cumulative = 0.0;
+    for (std::uint32_t bin = 0; bin < BIN_COUNT; bin++) {
+      if (histogram[bin] > 0.0 && cumulative + histogram[bin] >= target) {
+        const float position =
+            static_cast<float>((target - cumulative) / histogram[bin]);
+        return std::lerp(bin_edge(bin), bin_edge(bin + 1), position);
+      }
+      cumulative += histogram[bin];
+    }
+    return maximum;
+  };
+
+  return {percentile(LOG_LOW_FRACTION),
+          percentile(LOG_HIGH_FRACTION),
+          minimum,
+          std::min(percentile(LINEAR_HIGH_FRACTION), maximum)};
+}
+
+template <typename F> void parallel_blocks(std::size_t count, F &&fn) {
+#if defined(USE_STD_PARALLEL)
+  parallel_for_chunks(count, fn);
+#else
+  constexpr std::size_t BLOCK = 65536;
+  const std::ptrdiff_t blocks =
+      static_cast<std::ptrdiff_t>((count + BLOCK - 1) / BLOCK);
+#pragma omp parallel for
+  for (std::ptrdiff_t b = 0; b < blocks; ++b) {
+    const std::size_t begin = static_cast<std::size_t>(b) * BLOCK;
+    fn(begin, std::min(count, begin + BLOCK));
+  }
+#endif
+}
+}
+
+SimulationWorker::SimulationWorker() : wisdom_file(fft_wisdom_file()) {
+  this->thread = std::thread(&SimulationWorker::run, this);
+}
+
+SimulationWorker::~SimulationWorker() {
+  {
+    std::lock_guard lock(this->mutex);
+    this->stop = true;
+  }
+  this->cv.notify_all();
+  this->thread.join();
+}
+
+void SimulationWorker::release_target(std::unique_lock<std::mutex> &lock) {
+  this->cv.wait(lock, [this] { return !this->target_in_use; });
+  this->target.reset();
+}
+
+std::uint64_t SimulationWorker::initialize(const SimulationParams &params) {
+  std::unique_lock lock(this->mutex);
+  this->release_target(lock);
+  this->pending_init = params;
+  this->pending_reset = false;
+  this->front_fresh = false;
+  this->front = {};
+  this->stepped = false;
+  this->error.reset();
+  this->cv.notify_all();
+  return ++this->generation;
+}
+
+std::uint64_t SimulationWorker::reset() {
+  std::unique_lock lock(this->mutex);
+  this->release_target(lock);
+  this->pending_init.reset();
+  this->pending_reset = true;
+  this->running = false;
+  this->front_fresh = false;
+  this->front = {};
+  this->stepped = false;
+  this->error.reset();
+  this->cv.notify_all();
+  return ++this->generation;
+}
+
+void SimulationWorker::set_controls(bool running, float evolution_speed,
+                                    bool reverse_time) {
+  std::lock_guard lock(this->mutex);
+  if (this->running == running && this->evolution_speed == evolution_speed &&
+      this->reverse_time == reverse_time) {
+    return;
+  }
+  this->running = running;
+  this->evolution_speed = evolution_speed;
+  this->reverse_time = reverse_time;
+  this->cv.notify_all();
+}
+
+void SimulationWorker::provide_frame_target(std::uint64_t generation,
+                                            const FrameTarget &buffers) {
+  std::lock_guard lock(this->mutex);
+  if (generation != this->generation || this->target_in_use) {
+    return;
+  }
+  this->target = PendingTarget{generation, buffers};
+  this->cv.notify_all();
+}
+
+std::optional<SimulationError> SimulationWorker::take_error() {
+  std::lock_guard lock(this->mutex);
+  return std::exchange(this->error, std::nullopt);
+}
+
+std::optional<SimulationSnapshot> SimulationWorker::take_snapshot(
+    std::uint64_t generation) {
+  std::lock_guard lock(this->mutex);
+  if (!this->front_fresh || this->front.generation != generation) {
+    return std::nullopt;
+  }
+  std::optional<SimulationSnapshot> snapshot =
+      std::exchange(this->front, SimulationSnapshot{});
+  this->front_fresh = false;
+  this->cv.notify_all();
+  return snapshot;
+}
+
+void SimulationWorker::publish_error(std::uint64_t generation,
+                                     std::string message) {
+  this->sim_ready = false;
+  this->stepped = false;
+  if (generation == this->generation) {
+    this->error = SimulationError{generation, std::move(message)};
+  }
+}
+
+bool SimulationWorker::target_available() const {
+  return this->target && !this->front_fresh && this->sim_ready &&
+         this->target->generation == this->sim_generation;
+}
+
+void SimulationWorker::pack_positions(PackedPosition *out) {
+  const std::array<float, 3> *in = this->simulator->get_positions();
+  const std::size_t count =
+      static_cast<std::size_t>(this->simulator->get_num_particles());
+  const float scale = 65535.0f / this->sim_gridlen;
+  const auto pack = [in, out, scale](std::size_t begin, std::size_t end) {
+    for (std::size_t i = begin; i < end; ++i) {
+      PackedPosition packed{};
+      for (std::size_t k = 0; k < 3; ++k) {
+        const float v = in[i][k] * scale + 0.5f;
+        packed[k] = static_cast<std::uint16_t>(
+            v >= 0.0f ? (v < 65535.0f ? v : 65535.0f) : 0.0f);
+      }
+      out[i] = packed;
+    }
+  };
+  parallel_blocks(count, pack);
+}
+
+void SimulationWorker::copy_density(float *out) {
+  const float *in = this->simulator->get_mass_density();
+  const std::size_t count = this->simulator->get_mass_density_ref().size();
+  parallel_blocks(count, [in, out](std::size_t begin, std::size_t end) {
+    std::copy(in + begin, in + end, out + begin);
+  });
+}
+
+void SimulationWorker::fill_metadata(SimulationSnapshot &snapshot,
+                                     std::uint64_t generation) {
+  snapshot.generation = generation;
+  snapshot.positions = {};
+  snapshot.density = {};
+  snapshot.limits = compute_density_limits(this->simulator->get_mass_density_ref());
+  snapshot.redshift = this->simulator->get_redshift();
+  snapshot.ngrid = this->sim_ngrid;
+  snapshot.gridlen = this->sim_gridlen;
+}
+
+void SimulationWorker::run() {
+  std::unique_lock lock(this->mutex);
+  while (true) {
+    this->cv.wait(lock, [this] {
+      return this->stop || this->pending_reset || this->pending_init ||
+             (this->stepped && this->target_available()) ||
+             (this->sim_ready && this->running && !this->stepped);
+    });
+
+    if (this->stop) {
+      break;
+    }
+
+    if (this->pending_reset) {
+      this->pending_reset = false;
+      this->sim_ready = false;
+      this->stepped = false;
+      lock.unlock();
+      this->simulator.reset();
+      this->back = {};
+      lock.lock();
+      continue;
+    }
+
+    if (this->pending_init) {
+      const SimulationParams params = *this->pending_init;
+      const std::uint64_t gen = this->generation;
+      this->pending_init.reset();
+      this->sim_ready = false;
+      this->stepped = false;
+      lock.unlock();
+
+      std::optional<std::string> failure;
+      try {
+        this->simulator.reset();
+        this->simulator = std::make_unique<ParticleMeshSimulator>(this->wisdom_file);
+        this->sim_ngrid = params.ngrid;
+        this->sim_gridlen = params.gmax;
+        this->simulator->initialize_simulation(params.redshift, params.nsteps,
+                                               params.nbods, params.ngrid,
+                                               params.gmax, params.init_options);
+        this->fill_metadata(this->back, gen);
+        this->back.positions.resize(
+            static_cast<std::size_t>(this->simulator->get_num_particles()));
+        this->pack_positions(this->back.positions.data());
+        const auto &density = this->simulator->get_mass_density_ref();
+        this->back.density.assign(density.begin(), density.end());
+      } catch (const std::bad_alloc &) {
+        failure = "Not enough memory for this many particles or this grid size.";
+      } catch (const std::exception &e) {
+        failure = e.what();
+      }
+
+      lock.lock();
+      if (failure) {
+        this->publish_error(gen, std::move(*failure));
+      } else if (gen == this->generation) {
+        this->sim_ready = true;
+        this->sim_generation = gen;
+        std::swap(this->front, this->back);
+        this->front_fresh = true;
+      }
+      this->back = {};
+      continue;
+    }
+
+    if (this->stepped && this->target_available()) {
+      const FrameTarget dest = this->target->buffers;
+      const std::uint64_t gen = this->sim_generation;
+      this->target.reset();
+      this->target_in_use = true;
+      lock.unlock();
+
+      std::optional<std::string> failure;
+      try {
+        if (dest.position_count !=
+                static_cast<std::size_t>(this->simulator->get_num_particles()) ||
+            dest.density_count != this->simulator->get_mass_density_ref().size()) {
+          throw std::runtime_error("Render buffer size does not match the simulation.");
+        }
+        this->pack_positions(dest.positions);
+        this->copy_density(dest.density);
+      } catch (const std::bad_alloc &) {
+        failure = "Ran out of memory while running the simulation.";
+      } catch (const std::exception &e) {
+        failure = e.what();
+      }
+
+      lock.lock();
+      this->target_in_use = false;
+      this->stepped = false;
+      this->cv.notify_all();
+      if (failure) {
+        this->publish_error(gen, std::move(*failure));
+      } else if (gen == this->generation) {
+        std::swap(this->front, this->back);
+        this->front_fresh = true;
+      }
+      continue;
+    }
+
+    const std::uint64_t gen = this->sim_generation;
+    const float speed = this->evolution_speed;
+    const bool reverse = this->reverse_time;
+    lock.unlock();
+
+    std::optional<std::string> failure;
+    try {
+      this->simulator->advance_single_timestep(speed, reverse);
+      this->fill_metadata(this->back, gen);
+    } catch (const std::bad_alloc &) {
+      failure = "Ran out of memory while running the simulation.";
+    } catch (const std::exception &e) {
+      failure = e.what();
+    }
+
+    lock.lock();
+    if (failure) {
+      this->publish_error(gen, std::move(*failure));
+    } else if (gen == this->generation) {
+      this->stepped = true;
+    }
+  }
+
+  lock.unlock();
+  this->simulator.reset();
+}

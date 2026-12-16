@@ -1,6 +1,5 @@
 
 #include "renderer.hh"
-#include "parallel_utils.hh"
 
 #include <algorithm>
 #include <array>
@@ -14,72 +13,8 @@
 
 #include <SDL3/SDL.h>
 
-namespace {
-std::filesystem::path fft_wisdom_file() {
-  char *pref_path = SDL_GetPrefPath("SpacePeanut", "SpacePeanut");
-  if (!pref_path) {
-    return {};
-  }
-  std::filesystem::path wisdom_file = std::filesystem::path(pref_path) / "fftwf_wisdom";
-  SDL_free(pref_path);
-  return wisdom_file;
-}
-
-DensityLimits compute_density_limits(
-    const std::vector<float, fftwf_allocator<float>> &density) {
-  constexpr std::size_t BIN_COUNT = 4096;
-  constexpr int BIN_SHIFT = 19;
-  constexpr std::size_t TARGET_SAMPLES = 262144;
-  constexpr float DENSITY_FLOOR = 0.0001f;
-  constexpr double LOG_LOW_FRACTION = 0.01;
-  constexpr double LOG_HIGH_FRACTION = 0.995;
-  constexpr double LINEAR_HIGH_FRACTION = 0.95;
-
-  auto [minimum, maximum] = minmax_vec_elems(density);
-
-  std::array<double, BIN_COUNT> histogram{};
-  double total = 0.0;
-  const std::size_t stride = (density.size() / TARGET_SAMPLES) | 1;
-  for (std::size_t i = 0; i < density.size(); i += stride) {
-    const float value = std::max(density[i], DENSITY_FLOOR);
-    const std::uint32_t bin = std::min<std::uint32_t>(
-        std::bit_cast<std::uint32_t>(value) >> BIN_SHIFT, BIN_COUNT - 1);
-    histogram[bin] += density[i];
-    total += density[i];
-  }
-
-  if (total <= 0.0) {
-    return {minimum, maximum, minimum, maximum};
-  }
-
-  const auto percentile = [&histogram, total, maximum](double fraction) {
-    const auto bin_edge = [](std::uint32_t bin) {
-      return std::bit_cast<float>(bin << BIN_SHIFT);
-    };
-    const double target = fraction * total;
-    double cumulative = 0.0;
-    for (std::uint32_t bin = 0; bin < BIN_COUNT; bin++) {
-      if (histogram[bin] > 0.0 && cumulative + histogram[bin] >= target) {
-        const float position =
-            static_cast<float>((target - cumulative) / histogram[bin]);
-        return std::lerp(bin_edge(bin), bin_edge(bin + 1), position);
-      }
-      cumulative += histogram[bin];
-    }
-    return maximum;
-  };
-
-  return {percentile(LOG_LOW_FRACTION),
-          percentile(LOG_HIGH_FRACTION),
-          minimum,
-          std::min(percentile(LINEAR_HIGH_FRACTION), maximum)};
-}
-}
-
 Renderer::Renderer()
   : camera(),
-    current_redshift(0.0),
-    simulator(std::make_unique<ParticleMeshSimulator>(fft_wisdom_file())),
     numbods(0),
     numgrid(0),
     gridlen(0.0f),
@@ -87,8 +22,7 @@ Renderer::Renderer()
 {
 }
 
-void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
-                    float GMAX, const InitOptions &init_options) {
+void Renderer::init(const SimulationSnapshot &snapshot) {
   this->gl = GLResources{};
   GLResources res;
 
@@ -97,35 +31,39 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
   glEnable(GL_DEPTH_TEST);
   glDepthFunc(GL_LESS);
 
-  this->numgrid = NGRID;
+  const float GMAX = snapshot.gridlen;
+  this->numgrid = snapshot.ngrid;
   this->gridlen = GMAX;
-  this->current_redshift = RSHIFT;
+  this->numbods = static_cast<int>(snapshot.positions.size());
+  this->density_limits = snapshot.limits;
   this->camera = Camera(glm::vec3(1.1f * GMAX, GMAX, -1.5f * GMAX),
                         glm::vec3(GMAX / 2, GMAX / 2, GMAX / 2),
                         glm::vec3(0.0f, 1.0f, 0.0f));
 
-  this->simulator->initialize_simulation(RSHIFT, NSTEPS, NBODS, NGRID, GMAX,
-                                         init_options);
-  this->numbods = this->simulator->get_num_particles();
-
-  this->density_limits =
-      compute_density_limits(this->simulator->get_mass_density_ref());
-
-  // Generate buffers
-  res.VAO = make_gl_vertex_array();
-  res.VBO = make_gl_buffer();
+  const GLsizeiptr positions_bytes =
+      static_cast<GLsizeiptr>(sizeof(PackedPosition)) * this->numbods;
+  for (std::size_t i = 0; i < res.VBO.size(); ++i) {
+    res.VAO[i] = make_gl_vertex_array();
+    res.VBO[i] = make_gl_buffer();
+    glBindVertexArray(res.VAO[i].get());
+    glBindBuffer(GL_ARRAY_BUFFER, res.VBO[i].get());
+    glBufferData(GL_ARRAY_BUFFER, positions_bytes,
+                 i == 0 ? snapshot.positions.data() : nullptr, GL_STREAM_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_UNSIGNED_SHORT, GL_TRUE,
+                          sizeof(PackedPosition), nullptr);
+  }
+  glBindVertexArray(0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  this->draw_index = 0;
+  this->target_mapped = false;
+  res.density_PBO = make_gl_buffer();
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, res.density_PBO.get());
+  glBufferData(GL_PIXEL_UNPACK_BUFFER,
+               static_cast<GLsizeiptr>(sizeof(float) * this->density_count()),
+               nullptr, GL_STREAM_DRAW);
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
   res.UBO = make_gl_buffer();
-
-  // Bind vertex array
-  glBindVertexArray(res.VAO.get());
-  glEnableVertexAttribArray(0);
-
-  // Bind vertex buffer and setup data
-  glBindBuffer(GL_ARRAY_BUFFER, res.VBO.get());
-  glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * this->numbods * 3,
-    this->simulator->get_positions(), GL_DYNAMIC_DRAW);
-  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat),
-                        nullptr);
 
   // Generate texture for mass density
   res.texture_3D = make_gl_texture();
@@ -141,7 +79,7 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
   // Upload data to the texture
   glTexImage3D(GL_TEXTURE_3D, 0, GL_R32F, this->numgrid, this->numgrid,
                this->numgrid, 0, GL_RED, GL_FLOAT,
-               this->simulator->get_mass_density());
+               snapshot.density.data());
 
   // Color texture
   res.texture_color = make_gl_texture();
@@ -157,10 +95,6 @@ void Renderer::init(double RSHIFT, int NSTEPS, int NBODS, int NGRID,
 
   // Bind UBO to binding point 0
   glBindBufferBase(GL_UNIFORM_BUFFER, 0, res.UBO.get());
-
-  // Unbind
-  glBindBuffer(GL_ARRAY_BUFFER, 0);
-  glBindVertexArray(0);
 
   this->generate_triad(res, GMAX);
 
@@ -197,6 +131,7 @@ DensityUniforms Renderer::get_density_uniforms(GLuint program) {
   DensityUniforms u;
   u.grid_origin = glGetUniformLocation(program, "grid_origin");
   u.grid_size = glGetUniformLocation(program, "grid_size");
+  u.position_scale = glGetUniformLocation(program, "position_scale");
   u.density_min = glGetUniformLocation(program, "density_min");
   u.density_max = glGetUniformLocation(program, "density_max");
   u.density_texture = glGetUniformLocation(program, "densityTexture");
@@ -204,28 +139,69 @@ DensityUniforms Renderer::get_density_uniforms(GLuint program) {
   return u;
 }
 
-void Renderer::update(float evolution_speed, bool reverse_time) {
+std::size_t Renderer::density_count() const {
+  const std::size_t n = static_cast<std::size_t>(this->numgrid);
+  return n * n * n;
+}
 
-    // Run a timestep
-    this->simulator->advance_single_timestep(evolution_speed, reverse_time);
+bool Renderer::upload(const SimulationSnapshot &snapshot) {
+  if (!this->target_mapped) {
+    return false;
+  }
+  const int write_index = 1 - this->draw_index;
+  glBindBuffer(GL_ARRAY_BUFFER, this->gl.VBO[write_index].get());
+  const bool positions_intact = glUnmapBuffer(GL_ARRAY_BUFFER) == GL_TRUE;
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, this->gl.density_PBO.get());
+  const bool density_intact = glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER) == GL_TRUE;
+  this->target_mapped = false;
 
-    // Get redshift at current time
-    this->current_redshift = this->simulator->get_redshift();
-
-    // Get density color scale limits
-    this->density_limits =
-      compute_density_limits(this->simulator->get_mass_density_ref());
-
-    // Bind new density data to texture buffer
+  if (positions_intact && density_intact) {
     glBindTexture(GL_TEXTURE_3D, this->gl.texture_3D.get());
     glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, this->numgrid, this->numgrid,
-                    this->numgrid, GL_RED, GL_FLOAT,
-                    this->simulator->get_mass_density());
+                    this->numgrid, GL_RED, GL_FLOAT, nullptr);
+    this->density_limits = snapshot.limits;
+    this->draw_index = write_index;
+  } else {
+    SDL_Log("Dropped a simulation frame: GPU buffer contents were lost.");
+  }
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+  return positions_intact && density_intact;
+}
 
-    // Bind new position data to VBO
-    glBindBuffer(GL_ARRAY_BUFFER, this->gl.VBO.get());
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(GLfloat) * this->numbods * 3,
-                    this->simulator->get_positions());
+std::optional<FrameTarget> Renderer::map_frame_target() {
+  if (this->target_mapped) {
+    return std::nullopt;
+  }
+  const std::size_t position_count = static_cast<std::size_t>(this->numbods);
+  glBindBuffer(GL_ARRAY_BUFFER, this->gl.VBO[1 - this->draw_index].get());
+  void *positions = glMapBufferRange(
+      GL_ARRAY_BUFFER, 0,
+      static_cast<GLsizeiptr>(sizeof(PackedPosition) * position_count),
+      GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+  if (!positions) {
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    throw std::runtime_error("Could not map the particle buffer for writing.");
+  }
+
+  const std::size_t density_count = this->density_count();
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, this->gl.density_PBO.get());
+  void *density = glMapBufferRange(
+      GL_PIXEL_UNPACK_BUFFER, 0,
+      static_cast<GLsizeiptr>(sizeof(float) * density_count),
+      GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+  if (!density) {
+    glUnmapBuffer(GL_ARRAY_BUFFER);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    throw std::runtime_error("Could not map the density buffer for writing.");
+  }
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+
+  this->target_mapped = true;
+  return FrameTarget{static_cast<PackedPosition *>(positions), position_count,
+                     static_cast<float *>(density), density_count};
 }
 
 void Renderer::change_color(Color::ColorType color) {
@@ -260,6 +236,7 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
   glm::vec3 grid_size(this->gridlen, this->gridlen, this->gridlen);
   glUniform3fv(u.grid_origin, 1, glm::value_ptr(grid_origin));
   glUniform3fv(u.grid_size, 1, glm::value_ptr(grid_size));
+  glUniform1f(u.position_scale, this->gridlen);
   glUniform1f(u.density_min, density_min);
   glUniform1f(u.density_max, clipped_mass_max);
 
@@ -273,16 +250,11 @@ void Renderer::display(float aspect_ratio, float mass_clip_factor, bool log_scal
   glUniform1i(u.color_texture, 1);
 
   // Bind VAO and draw
-  glBindVertexArray(this->gl.VAO.get());
+  glBindVertexArray(this->gl.VAO[this->draw_index].get());
   glDrawArrays(GL_POINTS, 0, this->numbods);
   glBindVertexArray(0);
 
   this->display_triad();
-}
-
-void Renderer::reset_simulator() {
-  this->simulator.reset();
-  this->simulator = std::make_unique<ParticleMeshSimulator>(fft_wisdom_file());
 }
 
 GLShader Renderer::compile_shader(GLenum type, const char *path) {

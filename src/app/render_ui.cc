@@ -19,8 +19,6 @@ void renderUI(AppState* app) {
   static const char* init_items[] = {"Zel'dovich", "Uniform random"};
   static const InitMethod init_values[] = {InitMethod::Zeldovich, InitMethod::UniformRandom};
 
-  ImGuiIO &io = ImGui::GetIO();
-  
   ImGui::Begin("INPUTS AND CONTROLS");
 
     ImGui::SeparatorText("INPUTS");
@@ -109,7 +107,7 @@ void renderUI(AppState* app) {
       ImGui::SameLine();
 
       if (ImGui::Button("RESET")) {
-        if (app->sim_initialized) {
+        if (app->sim_initialized || app->sim_initializing) {
           app->resetSimulation();
         }
       }
@@ -129,10 +127,17 @@ void renderUI(AppState* app) {
 
     ImGui::SeparatorText("RUNTIME OUTPUT");
 
-      ImGui::Text("Current redshift value %.3f", app->current_redshift);
+      if (app->sim_initializing) {
+        ImGui::Text("Initializing simulation...");
+      } else {
+        ImGui::Text("Current redshift value %.3f", app->current_redshift);
+      }
 
-      ImGui::Text("%.3f ms/frame (%.1f FPS)",
-                1000.0f / io.Framerate, io.Framerate);
+      if (app->frames_per_second > 0.0f) {
+        ImGui::Text("%.3f ms/frame (%.1f FPS)", 1000.0f / app->frames_per_second, app->frames_per_second);
+      } else {
+        ImGui::Text("-- ms/frame (-- FPS)");
+      }
 
       if (!app->error_message.empty()) {
         ImGui::PushTextWrapPos(0.0f);

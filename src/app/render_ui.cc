@@ -112,7 +112,7 @@ void renderUI(AppState* app) {
       if (!(app->gmax > 0.0f)) app->gmax = 128.0f;
       if (app->gmax > 1.0e6f) app->gmax = 1.0e6f;
 
-      ImGui::InputInt("Number of timesteps", &app->nsteps);
+      ImGui::InputInt("Number of timesteps", &app->nsteps, 0, 0);
       if (app->nsteps < 1) app->nsteps = 1000;
 
       ImGui::PopItemWidth();
@@ -145,7 +145,7 @@ void renderUI(AppState* app) {
       }
       ImGui::SameLine();
 
-      if (ImGui::Button("RUN")) {
+      if (ImGui::Button("START")) {
         app->pause_state = false;
         app->execute_sim_init = true;
       }
@@ -174,6 +174,9 @@ void renderUI(AppState* app) {
       ImGui::PopItemWidth();
 
       ImGui::Checkbox("Cyclical time", &app->reverse_time);
+      if (app->sim_initialized) {
+        ImGui::Text("Time running %s", app->running_backward ? "backward" : "forward");
+      }
 
     ImGui::SeparatorText("RUNTIME OUTPUT");
 

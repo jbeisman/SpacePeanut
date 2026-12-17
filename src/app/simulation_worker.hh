@@ -40,6 +40,7 @@ struct SimulationSnapshot {
   std::vector<float> density;
   DensityLimits limits{};
   double redshift{0.0};
+  bool backward{false};
   int ngrid{0};
   float gridlen{0.0f};
 };
@@ -101,6 +102,7 @@ private:
   bool running{false};
   float evolution_speed{1.0f};
   bool reverse_time{false};
+  bool at_boundary{false};
   bool sim_ready{false};
   std::uint64_t sim_generation{0};
   int sim_ngrid{0};

@@ -83,6 +83,7 @@ public:
 
   // Simulation redshift for output display
   double current_redshift{0.0};
+  bool running_backward{false};
   float frames_per_second{0.0f};
   std::string error_message;
   bool measuring_fft_plans{false};

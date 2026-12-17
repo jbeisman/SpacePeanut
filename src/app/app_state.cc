@@ -46,6 +46,7 @@ void AppState::pollSimulation() {
 			this->change_color_palette = true;
 		}
 		this->current_redshift = snapshot->redshift;
+		this->running_backward = snapshot->backward;
 		if (const std::optional<FrameTarget> target = this->renderer->map_frame_target()) {
 			this->worker->provide_frame_target(this->sim_generation, *target);
 		}

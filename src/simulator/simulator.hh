@@ -16,7 +16,8 @@ public:
                              const int nbods, const int ngrid,
                              const float gridlength,
                              const InitOptions &options);
-  void advance_single_timestep(float evolution_speed, bool reverse_time);
+  bool advance_single_timestep(float evolution_speed, bool reverse_time);
+  bool running_backward() const;
   std::array<float, 3>* get_positions();
   float* get_mass_density();
   std::vector<float, fftwf_allocator<float>>& get_mass_density_ref();

@@ -203,6 +203,7 @@ std::uint64_t SimulationWorker::initialize(const SimulationParams &params) {
   this->release_target(lock);
   this->pending_init = params;
   this->pending_reset = false;
+  this->at_boundary = false;
   this->front_fresh = false;
   this->front = {};
   this->stepped = false;
@@ -235,6 +236,7 @@ void SimulationWorker::set_controls(bool running, float evolution_speed,
   this->running = running;
   this->evolution_speed = evolution_speed;
   this->reverse_time = reverse_time;
+  this->at_boundary = false;
   this->cv.notify_all();
 }
 
@@ -314,6 +316,7 @@ void SimulationWorker::fill_metadata(SimulationSnapshot &snapshot,
   snapshot.density = {};
   snapshot.limits = compute_density_limits(this->simulator->get_mass_density_ref());
   snapshot.redshift = this->simulator->get_redshift();
+  snapshot.backward = this->simulator->running_backward();
   snapshot.ngrid = this->sim_ngrid;
   snapshot.gridlen = this->sim_gridlen;
 }
@@ -329,7 +332,7 @@ void SimulationWorker::run() {
     this->cv.wait(lock, [this] {
       return this->stop || this->pending_reset || this->pending_init ||
              (this->stepped && this->target_available()) ||
-             (this->sim_ready && this->running && !this->stepped);
+             (this->sim_ready && this->running && !this->stepped && !this->at_boundary);
     });
 
     if (this->stop) {
@@ -436,9 +439,10 @@ void SimulationWorker::run() {
     const bool reverse = this->reverse_time;
     lock.unlock();
 
+    bool advanced = false;
     std::optional<std::string> failure = capture_failure(
         "Ran out of memory while running the simulation.", [&] {
-          this->simulator->advance_single_timestep(speed, reverse);
+          advanced = this->simulator->advance_single_timestep(speed, reverse);
           this->fill_metadata(this->back, gen);
         });
 
@@ -446,7 +450,11 @@ void SimulationWorker::run() {
     if (failure) {
       this->publish_error(gen, std::move(*failure));
     } else if (gen == this->generation) {
-      this->stepped = true;
+      if (advanced) {
+        this->stepped = true;
+      } else if (this->evolution_speed == speed && this->reverse_time == reverse) {
+        this->at_boundary = true;
+      }
     }
   }
 

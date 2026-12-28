@@ -19,8 +19,10 @@ public:
   virtual void init(const SimulationSnapshot &snapshot) = 0;
   virtual bool upload(const SimulationSnapshot &snapshot) = 0;
   virtual std::optional<FrameTarget> map_frame_target() = 0;
+  virtual void clear() {}
   virtual void change_color(Color::ColorType color) = 0;
   virtual void display(int width, int height, const DisplaySettings &settings) = 0;
+  virtual bool drew_particles() const { return true; }
   Camera camera;
 
 protected:

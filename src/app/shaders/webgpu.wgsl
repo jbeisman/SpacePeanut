@@ -11,16 +11,22 @@ struct Scene {
     max_weight: f32,
     column_scale: f32,
     exposure: f32,
-    density_min: f32,
-    density_max: f32,
     log_scale: u32,
     density_sum_scale: f32,
     tiny_sprite_area: f32,
 }
 
+struct DensityLimits {
+    log_min: f32,
+    log_max: f32,
+    linear_min: f32,
+    linear_max: f32,
+}
+
 @group(0) @binding(0) var<uniform> scene: Scene;
 @group(0) @binding(1) var palette_texture: texture_2d<f32>;
 @group(0) @binding(2) var palette_sampler: sampler;
+@group(0) @binding(3) var<uniform> limits: DensityLimits;
 @group(1) @binding(0) var accum_texture: texture_2d<f32>;
 @group(1) @binding(0) var<storage, read> packed_particles: array<vec2u>;
 
@@ -55,8 +61,8 @@ fn scaled(value: f32) -> f32 {
 
 fn palette_color(density: f32) -> vec3f {
     let value = scaled(density);
-    let low = scaled(scene.density_min);
-    let range = scaled(scene.density_max) - low;
+    let low = scaled(select(limits.linear_min, limits.log_min, scene.log_scale != 0));
+    let range = scaled(select(limits.linear_max, limits.log_max, scene.log_scale != 0)) - low;
     var normalized = select(0.0, 1.0, value > low);
     if (range > 0.0) {
         normalized = clamp((value - low) / range, 0.0, 1.0);

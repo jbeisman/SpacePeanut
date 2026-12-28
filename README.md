@@ -1,6 +1,6 @@
 ## SpacePeanut
 
-SpacePeanut is a toy cosmology simulator with an Imgui UI and an OpenGL renderer, built on top of SDL3. Shared-memory CPU parallelism utilizing either TBB or OpenMP is used to allow real-time visualization of simulations containing millions of particles on common laptops.
+SpacePeanut is a toy cosmology simulator with an Imgui UI and an OpenGL renderer, built on top of SDL3. Shared-memory CPU parallelism utilizing either TBB or OpenMP is used to allow real-time visualization of simulations containing millions of particles on common laptops. A WebGPU renderer, which can also run the simulation on the GPU, is in development.
 
 ## Features:
 - Arcball camera
@@ -39,15 +39,21 @@ A WebGPU renderer is in development. To build with its dependency, [Dawn](https:
 ```
 ./build/rel-omp-webgpu/bin/spacepeanut --renderer=webgpu
 ```
-The WebGPU renderer supports every display mode. Simulations still run on the CPU.
+The WebGPU renderer supports every display mode. Simulations run on the CPU by default with either renderer.
+
+With the WebGPU renderer, the "Compute" setting can run the simulation on the GPU instead. It applies when you press INITIALIZE. The starting particles are still created on the CPU, then the particles and density stay on the GPU. Each step is split into small pieces that are spread over several frames when needed, so large simulations take longer per step instead of freezing the camera. "Gravity boost" only works with CPU compute.
+
+GPU compute needs about 32 bytes of GPU memory per particle, plus 16 bytes per grid cell. The controls show the estimate, and a simulation that would not fit is refused with an explanation. The limit is 80% of the GPU's total memory, so other programs using the GPU can still cause a simulation to fail.
 
 WebGPU builds also include `webgpu_fft_test`, which compares the GPU FFT with FFTW at every grid size and prints timings. Pass grid sizes, such as `128 256`, to test only those.
 
-`webgpu_physics_test` compares the GPU physics, which the app doesn't use yet, with the CPU at every grid size. It also takes grid sizes, plus these options:
+`webgpu_physics_test` compares the GPU physics with the CPU at every grid size. It also takes grid sizes, plus these options:
 - `--timing`: time each GPU stage instead of checking results.
 - `--full-run`: also compare a complete 1,000-step simulation.
 - `--particles=N`: change the number of particles.
 - `--workgroup=N`: change how many particles each GPU workgroup handles, from 64 to 256.
+
+`webgpu_simulation_test` runs the same simulations with CPU and GPU compute, and compares the color limits and the images in every display mode. It also checks pause, reverse, cyclical time, reset and the memory limits. Pass `--timing PARTICLES GRID`, such as `--timing 16000000 256`, to time frames with a still and a moving camera instead.
 
 The build also measures FFTW plans for the current thread count and saves them in `build/<preset>/bin/`. If the app starts with a thread count that has no saved plans, it measures them once in the background. If the build step can't finish measuring, for example because the machine runs out of memory, it prints a warning and the build carries on. Pass `-DSP_GENERATE_FFT_WISDOM=OFF` to skip the FFTW plan build step.
 

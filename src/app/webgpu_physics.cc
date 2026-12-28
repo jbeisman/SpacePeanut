@@ -1,5 +1,6 @@
 #include "webgpu_physics.hh"
 #include "acceleration.hh"
+#include "gpu_memory.hh"
 #include "webgpu_util.hh"
 
 #include <algorithm>
@@ -72,11 +73,11 @@ WebGPUPhysics::WebGPUPhysics(const WebGPUContext &context, const PhysicsParams &
 }
 
 std::uint64_t WebGPUPhysics::particle_buffer_size(std::uint32_t particle_count) {
-  return std::uint64_t{particle_count} * 3 * sizeof(float);
+  return gpu_vector_bytes(particle_count);
 }
 
 std::uint64_t WebGPUPhysics::force_buffer_size(std::uint32_t ngrid) {
-  return std::uint64_t{ngrid} * ngrid * ngrid * 3 * sizeof(float);
+  return gpu_vector_bytes(std::uint64_t{ngrid} * ngrid * ngrid);
 }
 
 WebGPUPhysics::Stage WebGPUPhysics::create_stage(const wgpu::ShaderModule &shader, const char *entry_point, std::span<const Binding> bindings) const {
@@ -126,6 +127,12 @@ void WebGPUPhysics::upload(std::span<const std::array<float, 3>> positions, std:
   }
   this->upload_particles(this->positions, positions);
   this->upload_particles(this->velocities, velocities);
+  this->pending_kick = 0.0f;
+}
+
+void WebGPUPhysics::upload_range(std::size_t first, std::span<const std::array<float, 3>> positions, std::span<const std::array<float, 3>> velocities) {
+  this->context.queue.WriteBuffer(this->positions, first * sizeof(positions[0]), positions.data(), positions.size_bytes());
+  this->context.queue.WriteBuffer(this->velocities, first * sizeof(velocities[0]), velocities.data(), velocities.size_bytes());
   this->pending_kick = 0.0f;
 }
 
@@ -179,6 +186,49 @@ void WebGPUPhysics::record_step(const wgpu::CommandEncoder &encoder) const {
   this->record_force(encoder);
 }
 
+std::vector<StepPiece> WebGPUPhysics::step_pieces() const {
+  std::vector<StepPiece> pieces;
+  const auto add = [&pieces](StepStage stage, std::size_t count) {
+    for (std::uint32_t i = 0; i < count; ++i) {
+      pieces.push_back({stage, i});
+    }
+  };
+  add(StepStage::Move, this->range_counts.size());
+  add(StepStage::Deposit, this->range_counts.size());
+  add(StepStage::Convert, 1);
+  add(StepStage::ForwardFFT, WebGPUFFT::AXES);
+  add(StepStage::Poisson, 1);
+  add(StepStage::InverseFFT, WebGPUFFT::AXES);
+  add(StepStage::Force, 1);
+  return pieces;
+}
+
+void WebGPUPhysics::record_piece(const wgpu::ComputePassEncoder &pass, const StepPiece &piece) const {
+  switch (piece.stage) {
+  case StepStage::Move:
+    this->dispatch_range(pass, this->kick_drift_stage, piece.index);
+    break;
+  case StepStage::Deposit:
+    this->dispatch_range(pass, this->deposit_stage, piece.index);
+    break;
+  case StepStage::Convert:
+    this->convert_mass(pass);
+    break;
+  case StepStage::ForwardFFT:
+    this->fft.forward_axis(pass, piece.index);
+    break;
+  case StepStage::Poisson:
+    this->dispatch_grid(pass, this->poisson_stage);
+    break;
+  case StepStage::InverseFFT:
+    this->fft.inverse_axis(pass, piece.index);
+    break;
+  case StepStage::Force:
+    this->compute_force(pass);
+    break;
+  }
+}
+
 void WebGPUPhysics::kick_drift(const wgpu::ComputePassEncoder &pass) const {
   this->dispatch_particles(pass, this->kick_drift_stage);
 }
@@ -207,12 +257,16 @@ void WebGPUPhysics::compute_force(const wgpu::ComputePassEncoder &pass) const {
 }
 
 void WebGPUPhysics::dispatch_particles(const wgpu::ComputePassEncoder &pass, const Stage &stage) const {
-  pass.SetPipeline(stage.pipeline);
   for (std::uint32_t i = 0; i < this->range_counts.size(); ++i) {
-    const std::uint32_t offset = i * RANGE_STRIDE;
-    pass.SetBindGroup(0, stage.group, 1, &offset);
-    pass.DispatchWorkgroups(divide_up(this->range_counts[i], this->params.particle_workgroup));
+    this->dispatch_range(pass, stage, i);
   }
+}
+
+void WebGPUPhysics::dispatch_range(const wgpu::ComputePassEncoder &pass, const Stage &stage, std::uint32_t index) const {
+  const std::uint32_t offset = index * RANGE_STRIDE;
+  pass.SetPipeline(stage.pipeline);
+  pass.SetBindGroup(0, stage.group, 1, &offset);
+  pass.DispatchWorkgroups(divide_up(this->range_counts[index], this->params.particle_workgroup));
 }
 
 void WebGPUPhysics::dispatch_grid(const wgpu::ComputePassEncoder &pass, const Stage &stage) const {

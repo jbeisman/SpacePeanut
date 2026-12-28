@@ -1,4 +1,5 @@
 #include "simulation_worker.hh"
+#include "gpu_memory.hh"
 #include "parallel_utils.hh"
 #include "fftw3f_util.hh"
 
@@ -37,13 +38,6 @@ std::filesystem::path app_dir() {
 std::filesystem::path in_dir(const std::filesystem::path &dir,
                              const std::filesystem::path &name) {
   return dir.empty() ? std::filesystem::path() : dir / name;
-}
-
-std::string gigabytes(std::size_t bytes) {
-  char text[32];
-  std::snprintf(text, sizeof(text), "%.1f GB",
-                static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
-  return text;
 }
 
 bool file_exists(const std::filesystem::path &path) {

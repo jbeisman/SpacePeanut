@@ -20,6 +20,11 @@ struct StepFactors {
 
 StepFactors compute_step_factors(float dt, double time, float speed);
 
+void generate_particles(std::vector<std::array<float, 3>> &positions,
+                        std::vector<std::array<float, 3>> &velocities,
+                        int count, int ngrid, float grid_length, float time_scale,
+                        const InitOptions &options);
+
 class ParticleMeshSystem {
 public:
   ParticleMeshSystem() = default;

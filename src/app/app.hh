@@ -28,6 +28,22 @@ private:
   std::chrono::steady_clock::time_point updated_at{std::chrono::steady_clock::now()};
 };
 
+class FrameRateCounter {
+public:
+  void update(bool drawn, double refresh_ms);
+
+  float per_second{0.0f};
+
+private:
+  struct Frame {
+    std::chrono::steady_clock::time_point time;
+    bool drawn;
+  };
+  std::deque<Frame> frames;
+  bool drawn_since_update{false};
+  std::chrono::steady_clock::time_point updated_at{std::chrono::steady_clock::now()};
+};
+
 class AppState {
 public:
   void createSimulation();
@@ -35,6 +51,7 @@ public:
   // Simulation and rendering control functions
   void initializeSimulation();
   void pollSimulation();
+  bool usesGPUCompute() const;
   bool recoverGraphics();
   void displaySimulation(int width, int height);
   void resetSimulation();
@@ -60,6 +77,7 @@ public:
   bool use_seed{false};
   int seed{1};
   std::optional<int> used_seed;
+  bool gpu_compute{false};
 
   std::unique_ptr<GraphicsBackend> backend;
   std::unique_ptr<Renderer> renderer;
@@ -89,15 +107,18 @@ public:
   bool running_backward{false};
   bool at_start{false};
   bool at_end{false};
-  RateCounter frame_rate;
+  FrameRateCounter frame_rate;
   RateCounter step_rate;
   std::string error_message;
   bool measuring_fft_plans{false};
 
 private:
+  void selectSimulation();
   void handleSimulationError(const std::string &message);
 
-  std::unique_ptr<Simulation> simulation;
+  std::unique_ptr<Simulation> cpu_simulation;
+  std::unique_ptr<Simulation> gpu_simulation;
+  Simulation *simulation{nullptr};
 };
 
 void renderUI(AppState* app);

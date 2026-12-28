@@ -19,10 +19,19 @@ namespace {
 std::filesystem::path wisdom_file;
 }
 
-void fft_util::init_fftw3f(const std::filesystem::path &wisdom_path,
-                           const std::filesystem::path &bundled_wisdom_path) {
+std::mutex &fft_util::planner_mutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+void fft_util::init_threads() {
   fftwf_init_threads();
   fftwf_plan_with_nthreads(worker_count());
+}
+
+void fft_util::init_fftw3f(const std::filesystem::path &wisdom_path,
+                           const std::filesystem::path &bundled_wisdom_path) {
+  init_threads();
   if (!bundled_wisdom_path.empty()) {
     fftwf_import_wisdom_from_filename(bundled_wisdom_path.c_str());
   }

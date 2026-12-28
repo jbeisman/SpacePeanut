@@ -1,5 +1,7 @@
 #include "webgpu_backend.hh"
 #include "webgpu_renderer.hh"
+#include "webgpu_simulation.hh"
+#include "webgpu_util.hh"
 
 #include <algorithm>
 #include <cstdint>
@@ -157,24 +159,8 @@ bool WebGPUBackend::create_device() {
     return false;
   }
 
-  std::vector<wgpu::FeatureName> features;
-  const auto request_feature = [&](wgpu::FeatureName feature) {
-    const bool supported = this->adapter.HasFeature(feature);
-    if (supported) {
-      features.push_back(feature);
-    }
-    return supported;
-  };
-  this->context.float32_filterable = request_feature(wgpu::FeatureName::Float32Filterable);
-  this->context.float32_blendable = request_feature(wgpu::FeatureName::Float32Blendable);
-
-  wgpu::Limits supported{};
-  wgpu::Limits required{};
-  if (this->adapter.GetLimits(&supported) == wgpu::Status::Success) {
-    required.maxBufferSize = supported.maxBufferSize;
-    required.maxStorageBufferBindingSize = supported.maxStorageBufferBindingSize;
-    required.maxTextureDimension2D = supported.maxTextureDimension2D;
-  }
+  const std::vector<wgpu::FeatureName> features = choose_features(this->adapter, this->context);
+  const wgpu::Limits required = choose_limits(this->adapter, this->context);
 
   wgpu::DeviceDescriptor descriptor{};
   descriptor.requiredFeatureCount = features.size();
@@ -300,6 +286,14 @@ std::unique_ptr<Renderer> WebGPUBackend::create_renderer() {
   return std::make_unique<WebGPURenderer>(this->context);
 }
 
+std::unique_ptr<Simulation> WebGPUBackend::create_gpu_simulation() {
+  return std::make_unique<WebGPUSimulation>(this->context);
+}
+
+std::optional<GPUMemoryLimits> WebGPUBackend::gpu_memory_limits() const {
+  return WebGPUSimulation::memory_limits(this->context);
+}
+
 void WebGPUBackend::new_imgui_frame() {
   ImGui_ImplWGPU_NewFrame();
   ImGui_ImplSDL3_NewFrame();
@@ -341,13 +335,14 @@ bool WebGPUBackend::acquire_frame(int width, int height) {
 
 void WebGPUBackend::begin_frame(int width, int height, const glm::vec4 &clear_color) {
   this->context.instance.ProcessEvents();
+  this->context.pixel_density = SDL_GetWindowPixelDensity(this->window_ptr);
+  this->context.refresh_ms = this->refresh_ms();
   if (!this->acquire_frame(width, height)) {
     return;
   }
   this->context.encoder = this->context.device.CreateCommandEncoder();
   this->context.clear_color = {clear_color.r, clear_color.g, clear_color.b, clear_color.a};
   this->context.frame_cleared = false;
-  this->context.pixel_density = SDL_GetWindowPixelDensity(this->window_ptr);
 }
 
 void WebGPUBackend::draw_imgui() {

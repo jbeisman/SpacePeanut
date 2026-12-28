@@ -3,6 +3,7 @@
 #include "renderer.hh"
 #include "sprite_shape.hh"
 #include "webgpu_context.hh"
+#include "webgpu_timer.hh"
 
 #include <array>
 #include <cstdint>
@@ -18,11 +19,19 @@ struct FrameStaging {
   MappedBuffer density;
 };
 
+struct WebGPUFrameSource {
+  wgpu::Buffer particles;
+  wgpu::Buffer limits;
+  std::uint32_t particle_count;
+  float gridlen;
+};
+
 struct WebGPUResources {
   std::array<FrameStaging, 2> staging;
   wgpu::Buffer particles;
   wgpu::Buffer triad;
   wgpu::Buffer scene;
+  wgpu::Buffer limits;
   wgpu::Texture density;
   wgpu::Sampler palette_sampler;
   wgpu::BindGroupLayout scene_layout;
@@ -46,15 +55,21 @@ class WebGPURenderer final : public Renderer {
 public:
   explicit WebGPURenderer(WebGPUContext &context);
   void init(const SimulationSnapshot &snapshot) override;
+  void attach(const WebGPUFrameSource &source);
+  void particles_changed() { this->image_ready = false; }
+  void clear() override;
+  bool drew_particles() const override { return this->drawn; }
+  const wgpu::Buffer &limits_buffer() const { return this->gpu.limits; }
   bool upload(const SimulationSnapshot &snapshot) override;
   std::optional<FrameTarget> map_frame_target() override;
   void change_color(Color::ColorType color) override;
   void display(int width, int height, const DisplaySettings &settings) override;
 
 private:
+  void create_scene_buffers(WebGPUResources &res);
   void create_buffers(WebGPUResources &res, const SimulationSnapshot &snapshot);
   void create_pipelines(WebGPUResources &res);
-  void create_density_pass(WebGPUResources &res, const wgpu::ShaderModule &shader);
+  void create_density_pass(WebGPUResources &res);
   void sample_density(const WebGPUResources &res, const wgpu::CommandEncoder &encoder);
   void copy_density(const wgpu::CommandEncoder &encoder, const wgpu::Buffer &source);
   bool density_is_staged() const;
@@ -68,6 +83,7 @@ private:
   void draw_sprites(const wgpu::RenderPassEncoder &pass);
   void draw_triad(const wgpu::RenderPassEncoder &pass, int height);
   wgpu::RenderPassEncoder begin_frame_pass();
+  void update_draw_cost();
 
   WebGPUContext &context;
   wgpu::TextureFormat density_format;
@@ -83,5 +99,9 @@ private:
   float gridlen{0.0f};
   int target_width{0};
   int target_height{0};
-  DensityLimits density_limits{};
+  bool image_ready{false};
+  bool drawn{false};
+  bool image_soft{false};
+  glm::mat4 image_view{0.0f};
+  WebGPUTimer timer;
 };

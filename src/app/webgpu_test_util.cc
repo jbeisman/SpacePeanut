@@ -1,4 +1,5 @@
 #include "webgpu_test_util.hh"
+#include "webgpu_util.hh"
 
 #include <cstdio>
 #include <cstdlib>
@@ -32,24 +33,20 @@ TestDevice create_device() {
     throw std::runtime_error("Could not find a WebGPU adapter.");
   }
 
-  wgpu::Limits supported{};
-  wgpu::Limits required{};
-  adapter.GetLimits(&supported);
-  required.maxBufferSize = supported.maxBufferSize;
-  required.maxStorageBufferBindingSize = supported.maxStorageBufferBindingSize;
+  const std::vector<wgpu::FeatureName> features = choose_features(adapter, context);
+  const wgpu::Limits required = choose_limits(adapter, context);
 
   const char *disabled[] = {"timestamp_quantization"};
   wgpu::DawnTogglesDescriptor toggles{};
   toggles.disabledToggleCount = std::size(disabled);
   toggles.disabledToggles = disabled;
-  const wgpu::FeatureName timestamps = wgpu::FeatureName::TimestampQuery;
-  test.has_timestamps = adapter.HasFeature(timestamps);
+  test.has_timestamps = context.has_timestamps;
 
   wgpu::DeviceDescriptor descriptor{};
   descriptor.nextInChain = &toggles;
   descriptor.requiredLimits = &required;
-  descriptor.requiredFeatureCount = test.has_timestamps ? 1 : 0;
-  descriptor.requiredFeatures = &timestamps;
+  descriptor.requiredFeatureCount = features.size();
+  descriptor.requiredFeatures = features.data();
   descriptor.SetUncapturedErrorCallback(
       [](const wgpu::Device &, wgpu::ErrorType, wgpu::StringView message) {
         const std::string_view text(message);

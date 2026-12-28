@@ -14,6 +14,8 @@ public:
   bool init_imgui() override;
   void shutdown_imgui() override;
   std::unique_ptr<Renderer> create_renderer() override;
+  std::unique_ptr<Simulation> create_gpu_simulation() override;
+  std::optional<GPUMemoryLimits> gpu_memory_limits() const override;
 
   void new_imgui_frame() override;
   void begin_frame(int width, int height, const glm::vec4 &clear_color) override;

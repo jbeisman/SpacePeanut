@@ -16,6 +16,13 @@ struct PhysicsParams {
   std::uint32_t particle_workgroup{64};
 };
 
+enum class StepStage { Move, Deposit, Convert, ForwardFFT, Poisson, InverseFFT, Force };
+
+struct StepPiece {
+  StepStage stage;
+  std::uint32_t index;
+};
+
 class WebGPUPhysics {
 public:
   WebGPUPhysics(const WebGPUContext &context, const PhysicsParams &params);
@@ -23,6 +30,8 @@ public:
   static std::uint64_t force_buffer_size(std::uint32_t ngrid);
 
   void upload(std::span<const std::array<float, 3>> positions, std::span<const std::array<float, 3>> velocities);
+  void upload_range(std::size_t first, std::span<const std::array<float, 3>> positions, std::span<const std::array<float, 3>> velocities);
+  std::vector<StepPiece> step_pieces() const;
   void prepare_force(float time_scale);
   void prepare_step(const StepFactors &factors);
   void prepare_velocity_sync();
@@ -30,6 +39,7 @@ public:
   void record_force(const wgpu::CommandEncoder &encoder) const;
   void record_step(const wgpu::CommandEncoder &encoder) const;
 
+  void record_piece(const wgpu::ComputePassEncoder &pass, const StepPiece &piece) const;
   void kick_drift(const wgpu::ComputePassEncoder &pass) const;
   void clear_mass(const wgpu::CommandEncoder &encoder) const;
   void deposit(const wgpu::ComputePassEncoder &pass) const;
@@ -65,6 +75,7 @@ private:
   void upload_particles(const wgpu::Buffer &buffer, std::span<const std::array<float, 3>> values) const;
   void write_settings() const;
   void dispatch_particles(const wgpu::ComputePassEncoder &pass, const Stage &stage) const;
+  void dispatch_range(const wgpu::ComputePassEncoder &pass, const Stage &stage, std::uint32_t index) const;
   void dispatch_grid(const wgpu::ComputePassEncoder &pass, const Stage &stage) const;
 
   const WebGPUContext &context;

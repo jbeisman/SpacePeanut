@@ -1,4 +1,5 @@
 #include "webgpu_fft.hh"
+#include "gpu_memory.hh"
 #include "webgpu_util.hh"
 
 #include <algorithm>
@@ -89,24 +90,31 @@ WebGPUFFT::WebGPUFFT(const WebGPUContext &context, std::uint32_t ngrid, const wg
 }
 
 std::uint64_t WebGPUFFT::buffer_size(std::uint32_t ngrid) {
-  return std::uint64_t{ngrid} * ngrid * (ngrid / 2 + 1) * 2 * sizeof(float);
+  return gpu_grid_bytes(ngrid);
 }
 
 void WebGPUFFT::forward(const wgpu::ComputePassEncoder &pass) const {
-  pass.SetBindGroup(0, this->group);
-  this->dispatch(pass, this->forward_axes[2]);
-  this->dispatch(pass, this->forward_axes[1]);
-  this->dispatch(pass, this->forward_axes[0]);
+  for (std::uint32_t order = 0; order < AXES; ++order) {
+    this->forward_axis(pass, order);
+  }
 }
 
 void WebGPUFFT::inverse(const wgpu::ComputePassEncoder &pass) const {
-  pass.SetBindGroup(0, this->group);
-  this->dispatch(pass, this->inverse_axes[0]);
-  this->dispatch(pass, this->inverse_axes[1]);
-  this->dispatch(pass, this->inverse_axes[2]);
+  for (std::uint32_t order = 0; order < AXES; ++order) {
+    this->inverse_axis(pass, order);
+  }
+}
+
+void WebGPUFFT::forward_axis(const wgpu::ComputePassEncoder &pass, std::uint32_t order) const {
+  this->dispatch(pass, this->forward_axes[AXES - 1 - order]);
+}
+
+void WebGPUFFT::inverse_axis(const wgpu::ComputePassEncoder &pass, std::uint32_t order) const {
+  this->dispatch(pass, this->inverse_axes[order]);
 }
 
 void WebGPUFFT::dispatch(const wgpu::ComputePassEncoder &pass, const AxisPass &axis) const {
   pass.SetPipeline(axis.pipeline);
+  pass.SetBindGroup(0, this->group);
   pass.DispatchWorkgroups(axis.groups);
 }

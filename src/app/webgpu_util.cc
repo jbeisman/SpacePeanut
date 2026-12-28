@@ -1,5 +1,6 @@
 #include "webgpu_util.hh"
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -62,6 +63,48 @@ void check_errors(const WebGPUContext &context, const char *out_of_memory_messag
   if (!error.empty()) {
     throw std::runtime_error(error);
   }
+}
+
+std::vector<wgpu::FeatureName> choose_features(const wgpu::Adapter &adapter, WebGPUContext &context) {
+  std::vector<wgpu::FeatureName> features;
+  const auto request = [&](wgpu::FeatureName feature) {
+    const bool supported = adapter.HasFeature(feature);
+    if (supported) {
+      features.push_back(feature);
+    }
+    return supported;
+  };
+  context.float32_filterable = request(wgpu::FeatureName::Float32Filterable);
+  context.float32_blendable = request(wgpu::FeatureName::Float32Blendable);
+  context.has_timestamps = request(wgpu::FeatureName::TimestampQuery);
+  return features;
+}
+
+wgpu::Limits choose_limits(const wgpu::Adapter &adapter, WebGPUContext &context) {
+  wgpu::Limits supported{};
+  wgpu::Limits required{};
+  if (adapter.GetLimits(&supported) == wgpu::Status::Success) {
+    required.maxBufferSize = supported.maxBufferSize;
+    required.maxStorageBufferBindingSize = supported.maxStorageBufferBindingSize;
+    required.maxTextureDimension2D = supported.maxTextureDimension2D;
+  }
+  context.limits = supported;
+
+  context.memory_bytes = 0;
+  if (adapter.HasFeature(wgpu::FeatureName::AdapterPropertiesMemoryHeaps)) {
+    wgpu::AdapterPropertiesMemoryHeaps heaps{};
+    wgpu::AdapterInfo info{};
+    info.nextInChain = &heaps;
+    if (adapter.GetInfo(&info) == wgpu::Status::Success) {
+      for (std::size_t i = 0; i < heaps.heapCount; ++i) {
+        const wgpu::MemoryHeapInfo &heap = heaps.heapInfo[i];
+        if (heap.properties & wgpu::HeapProperty::DeviceLocal) {
+          context.memory_bytes = std::max<std::uint64_t>(context.memory_bytes, heap.size);
+        }
+      }
+    }
+  }
+  return required;
 }
 
 wgpu::ShaderModule create_shader(const wgpu::Device &device, const char *name) {

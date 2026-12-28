@@ -22,6 +22,9 @@ constexpr std::uint32_t WORKGROUP_SIZE = 256;
 constexpr std::uint32_t MAX_WORKGROUPS = 65535;
 constexpr std::uint32_t ROW_ALIGNMENT = 256;
 
+enum DrawTag : std::uint32_t { DRAW_IMAGE, DRAW_OTHER };
+constexpr std::uint32_t DRAW_PASSES = 4;
+
 struct SceneUniforms {
   glm::mat4 view_projection;
   glm::mat4 triad_view_projection;
@@ -35,14 +38,13 @@ struct SceneUniforms {
   float max_weight;
   float column_scale;
   float exposure;
-  float density_min;
-  float density_max;
   std::uint32_t log_scale;
   float density_sum_scale;
   float tiny_sprite_area;
+  float padding[2];
 };
 static_assert(sizeof(SceneUniforms) == 192);
-static_assert(offsetof(SceneUniforms, log_scale) == 180);
+static_assert(offsetof(SceneUniforms, log_scale) == 172);
 
 glm::mat4 zero_to_one_depth(const glm::mat4 &projection) {
   glm::mat4 correction(1.0f);
@@ -129,25 +131,50 @@ wgpu::RenderPipeline create_pipeline(const wgpu::Device &device, const wgpu::Sha
 WebGPURenderer::WebGPURenderer(WebGPUContext &context)
     : context(context),
       density_format(context.float32_filterable ? wgpu::TextureFormat::R32Float : wgpu::TextureFormat::R16Float),
-      accum_format(context.float32_blendable ? wgpu::TextureFormat::RG32Float : wgpu::TextureFormat::RG16Float) {}
+      accum_format(context.float32_blendable ? wgpu::TextureFormat::RG32Float : wgpu::TextureFormat::RG16Float),
+      timer(context, DRAW_PASSES) {}
 
-void WebGPURenderer::init(const SimulationSnapshot &snapshot) {
+void WebGPURenderer::clear() {
   this->gpu = {};
   this->target_width = 0;
   this->target_height = 0;
   this->target_mapped = false;
+  this->image_ready = false;
+  this->density = {};
+  this->half_density = {};
+  this->context.draw_cost = {};
+}
+
+void WebGPURenderer::attach(const WebGPUFrameSource &source) {
+  this->clear();
+  this->numbods = source.particle_count;
+  this->gridlen = source.gridlen;
+  this->reset_camera(source.gridlen);
+
+  WebGPUResources res;
+  res.particles = source.particles;
+  res.limits = source.limits;
+  check_errors(this->context, "Not enough GPU memory to draw this simulation.", [&] {
+    this->create_scene_buffers(res);
+    this->create_pipelines(res);
+  });
+  this->gpu = std::move(res);
+}
+
+void WebGPURenderer::init(const SimulationSnapshot &snapshot) {
+  this->clear();
   this->numbods = static_cast<std::uint32_t>(snapshot.positions.size());
   this->numgrid = static_cast<std::uint32_t>(snapshot.ngrid);
   this->density_count = snapshot.density.size();
   this->staging_index = 0;
   this->gridlen = snapshot.gridlen;
-  this->density_limits = snapshot.limits;
   this->reset_camera(snapshot.gridlen);
 
   WebGPUResources res;
   check_errors(this->context, "Not enough GPU memory for this many particles or this grid size.", [&] {
     this->create_buffers(res, snapshot);
     this->create_pipelines(res);
+    this->create_density_pass(res);
     const wgpu::CommandEncoder encoder = this->context.device.CreateCommandEncoder();
     this->sample_density(res, encoder);
     const wgpu::CommandBuffer commands = encoder.Finish();
@@ -160,13 +187,22 @@ void WebGPURenderer::init(const SimulationSnapshot &snapshot) {
   this->gpu = std::move(res);
 }
 
-void WebGPURenderer::create_buffers(WebGPUResources &res, const SimulationSnapshot &snapshot) {
-  res.particles = create_buffer(this->context, snapshot.positions.data(),
-                                snapshot.positions.size() * sizeof(PackedPosition),
-                                wgpu::BufferUsage::Vertex | wgpu::BufferUsage::Storage);
+void WebGPURenderer::create_scene_buffers(WebGPUResources &res) {
   const std::vector<TriadVertex> triad = triad_vertices(this->gridlen);
   res.triad = create_buffer(this->context, triad.data(), triad.size() * sizeof(TriadVertex), wgpu::BufferUsage::Vertex);
   res.scene = create_buffer(this->context, nullptr, sizeof(SceneUniforms), wgpu::BufferUsage::Uniform);
+  wgpu::SamplerDescriptor sampler{};
+  sampler.magFilter = wgpu::FilterMode::Linear;
+  sampler.minFilter = wgpu::FilterMode::Linear;
+  res.palette_sampler = this->context.device.CreateSampler(&sampler);
+}
+
+void WebGPURenderer::create_buffers(WebGPUResources &res, const SimulationSnapshot &snapshot) {
+  this->create_scene_buffers(res);
+  res.particles = create_buffer(this->context, snapshot.positions.data(),
+                                snapshot.positions.size() * sizeof(PackedPosition),
+                                wgpu::BufferUsage::Vertex | wgpu::BufferUsage::Storage);
+  res.limits = create_buffer(this->context, &snapshot.limits, sizeof(snapshot.limits), wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopySrc);
 
   wgpu::TextureDescriptor texture{};
   texture.dimension = wgpu::TextureDimension::e3D;
@@ -182,11 +218,6 @@ void WebGPURenderer::create_buffers(WebGPUResources &res, const SimulationSnapsh
       staging.density = create_mapped_buffer(this->context.device, this->density_count * sizeof(float));
     }
   }
-
-  wgpu::SamplerDescriptor sampler{};
-  sampler.magFilter = wgpu::FilterMode::Linear;
-  sampler.minFilter = wgpu::FilterMode::Linear;
-  res.palette_sampler = this->context.device.CreateSampler(&sampler);
 }
 
 void WebGPURenderer::create_pipelines(WebGPUResources &res) {
@@ -197,10 +228,13 @@ void WebGPURenderer::create_pipelines(WebGPUResources &res) {
   scene_entry.binding = 0;
   scene_entry.visibility = Vertex | Fragment;
   scene_entry.buffer.type = wgpu::BufferBindingType::Uniform;
+  wgpu::BindGroupLayoutEntry limits_entry = scene_entry;
+  limits_entry.binding = 3;
+  limits_entry.visibility = Fragment;
   const wgpu::BindGroupLayoutEntry scene_entries[] = {
       scene_entry,
       texture_entry(1, Fragment, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e2D),
-      sampler_entry(2, Fragment)};
+      sampler_entry(2, Fragment), limits_entry};
   const wgpu::BindGroupLayoutEntry accum_entries[] = {
       texture_entry(0, Fragment, wgpu::TextureSampleType::UnfilterableFloat, wgpu::TextureViewDimension::e2D)};
   wgpu::BindGroupLayoutEntry particles_entry{};
@@ -227,7 +261,6 @@ void WebGPURenderer::create_pipelines(WebGPUResources &res) {
   const wgpu::PipelineLayout tonemap_layout = pipeline_layout({res.scene_layout, res.accum_layout});
 
   const wgpu::ShaderModule shader = create_shader(device, "webgpu.wgsl");
-  this->create_density_pass(res, shader);
 
   wgpu::VertexAttribute particle_attributes[2]{};
   particle_attributes[0].format = wgpu::VertexFormat::Unorm16x4;
@@ -278,9 +311,10 @@ void WebGPURenderer::create_pipelines(WebGPUResources &res) {
        .vertices = &triad, .depth_target = true, .depth_test = true});
 }
 
-void WebGPURenderer::create_density_pass(WebGPUResources &res, const wgpu::ShaderModule &shader) {
+void WebGPURenderer::create_density_pass(WebGPUResources &res) {
   using enum wgpu::ShaderStage;
   const wgpu::Device &device = this->context.device;
+  const wgpu::ShaderModule shader = create_shader(device, "webgpu.wgsl");
 
   wgpu::BindGroupLayoutEntry particles{};
   particles.binding = 2;
@@ -399,7 +433,8 @@ bool WebGPURenderer::upload(const SimulationSnapshot &snapshot) {
     this->remap(staging.density);
   }
   this->staging_index = (this->staging_index + 1) % this->gpu.staging.size();
-  this->density_limits = snapshot.limits;
+  this->context.queue.WriteBuffer(this->gpu.limits, 0, &snapshot.limits, sizeof(snapshot.limits));
+  this->particles_changed();
   return true;
 }
 
@@ -435,13 +470,14 @@ void WebGPURenderer::change_color(Color::ColorType color) {
   layout.bytesPerRow = descriptor.size.width * sizeof(glm::u8vec4);
   this->context.queue.WriteTexture(&destination, texels.data(), layout.bytesPerRow, &layout, &descriptor.size);
 
-  wgpu::BindGroupEntry entries[3]{};
+  wgpu::BindGroupEntry entries[4]{};
   for (std::uint32_t i = 0; i < std::size(entries); ++i) {
     entries[i].binding = i;
   }
   entries[0].buffer = this->gpu.scene;
   entries[1].textureView = palette.CreateView();
   entries[2].sampler = this->gpu.palette_sampler;
+  entries[3].buffer = this->gpu.limits;
   this->gpu.scene_group = create_group(this->context.device, this->gpu.scene_layout, entries);
 }
 
@@ -460,10 +496,10 @@ void WebGPURenderer::resize_targets(int width, int height) {
   });
   this->target_width = width;
   this->target_height = height;
+  this->image_ready = false;
 }
 
 void WebGPURenderer::write_scene(int width, int height, const DisplaySettings &settings, const SpriteShape &shape) {
-  const DensityLimits &limits = this->density_limits;
   const glm::mat4 projection =
       this->camera.get_projection_matrix(static_cast<float>(width) / static_cast<float>(height));
   const glm::mat4 triad_view = triad_view_matrix(this->gridlen) * this->camera.get_rotation_matrix();
@@ -482,11 +518,17 @@ void WebGPURenderer::write_scene(int width, int height, const DisplaySettings &s
   scene.tiny_sprite_area = sprite_area(0.5f * shape.min_point_size, shape.falloff);
   scene.column_scale = 1.0f / shape.mean_column;
   scene.exposure = settings.exposure;
-  scene.density_min = settings.log_scale ? limits.log_min : limits.linear_min;
-  scene.density_max = settings.log_scale ? limits.log_max : limits.linear_max;
   scene.log_scale = settings.log_scale;
   scene.density_sum_scale = this->accum_format == wgpu::TextureFormat::RG16Float ? HALF_DENSITY_SUM_SCALE : 1.0f;
   this->context.queue.WriteBuffer(this->gpu.scene, 0, &scene, sizeof(scene));
+
+  const bool view_changed = scene.view_projection != this->image_view || settings.soft != this->image_soft;
+  this->context.draw_cost.view_changed = view_changed;
+  if (view_changed) {
+    this->image_ready = false;
+    this->image_view = scene.view_projection;
+    this->image_soft = settings.soft;
+  }
 }
 
 void WebGPURenderer::draw_points(const wgpu::RenderPassEncoder &pass, const wgpu::RenderPipeline &pipeline) {
@@ -508,7 +550,9 @@ void WebGPURenderer::accumulate_particles(bool soft) {
   color.view = this->gpu.accum_view;
   color.loadOp = wgpu::LoadOp::Clear;
   color.storeOp = wgpu::StoreOp::Store;
+  const std::optional<wgpu::PassTimestampWrites> times = this->timer.time_pass(DRAW_IMAGE);
   wgpu::RenderPassDescriptor descriptor{};
+  descriptor.timestampWrites = times ? &*times : nullptr;
   descriptor.colorAttachmentCount = 1;
   descriptor.colorAttachments = &color;
   const wgpu::RenderPassEncoder pass = this->context.encoder.BeginRenderPass(&descriptor);
@@ -527,7 +571,9 @@ wgpu::RenderPassEncoder WebGPURenderer::begin_frame_pass() {
   depth.depthLoadOp = wgpu::LoadOp::Clear;
   depth.depthStoreOp = wgpu::StoreOp::Discard;
   depth.depthClearValue = 1.0f;
+  const std::optional<wgpu::PassTimestampWrites> times = this->timer.time_pass(DRAW_OTHER);
   wgpu::RenderPassDescriptor descriptor{};
+  descriptor.timestampWrites = times ? &*times : nullptr;
   descriptor.colorAttachmentCount = 1;
   descriptor.colorAttachments = &color;
   descriptor.depthStencilAttachment = &depth;
@@ -543,17 +589,40 @@ void WebGPURenderer::draw_triad(const wgpu::RenderPassEncoder &pass, int height)
   pass.Draw(TRIAD_VERTEX_COUNT);
 }
 
+void WebGPURenderer::update_draw_cost() {
+  for (const std::vector<PassTime> &frame : this->timer.collect()) {
+    double other = 0.0;
+    for (const PassTime &pass : frame) {
+      if (pass.tag == DRAW_IMAGE) {
+        this->context.draw_cost.image_ms = pass.milliseconds;
+      } else {
+        other += pass.milliseconds;
+      }
+    }
+    this->context.draw_cost.other_ms = other;
+  }
+}
+
 void WebGPURenderer::display(int width, int height, const DisplaySettings &settings) {
   if (!this->context.encoder || width <= 0 || height <= 0) {
     return;
   }
+  this->update_draw_cost();
+  if (!settings.glow) {
+    this->context.draw_cost.image_ms = 0.0;
+  }
   this->resize_targets(width, height);
+  this->timer.begin();
   const SpriteShape shape =
       sprite_shape(settings.soft, this->gridlen, static_cast<int>(this->numbods), POINT_SIZE_LIMIT);
   this->write_scene(width, height, settings, shape);
 
+  this->drawn = !settings.glow || !this->image_ready;
   if (settings.glow) {
-    this->accumulate_particles(settings.soft);
+    if (!this->image_ready) {
+      this->accumulate_particles(settings.soft);
+      this->image_ready = true;
+    }
   } else {
     const wgpu::RenderPassEncoder points = this->begin_frame_pass();
     this->draw_points(points, this->gpu.points_pipeline);
@@ -569,4 +638,5 @@ void WebGPURenderer::display(int width, int height, const DisplaySettings &setti
   }
   this->draw_triad(pass, height);
   pass.End();
+  this->timer.resolve(this->context.encoder);
 }

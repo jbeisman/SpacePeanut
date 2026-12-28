@@ -5,7 +5,24 @@
 #include <random>
 
 void AppState::createSimulation() {
-	this->simulation = std::make_unique<CPUSimulation>();
+	this->cpu_simulation = std::make_unique<CPUSimulation>();
+	this->simulation = this->cpu_simulation.get();
+}
+
+void AppState::selectSimulation() {
+	if (this->gpu_compute && !this->gpu_simulation) {
+		this->gpu_simulation = this->backend->create_gpu_simulation();
+	}
+	Simulation *selected = this->gpu_compute && this->gpu_simulation ? this->gpu_simulation.get() : this->cpu_simulation.get();
+	if (selected != this->simulation) {
+		this->simulation->reset();
+		this->simulation = selected;
+	}
+}
+
+bool AppState::usesGPUCompute() const {
+	const bool has_simulation = this->sim_initialized || this->sim_initializing;
+	return has_simulation ? this->simulation == this->gpu_simulation.get() : this->gpu_compute;
 }
 
 void AppState::initializeSimulation() {
@@ -13,6 +30,7 @@ void AppState::initializeSimulation() {
 	const int init_seed = this->use_seed ? this->seed : static_cast<int>(std::random_device{}() >> 1);
 	this->used_seed = init_seed;
 	this->error_message.clear();
+	this->selectSimulation();
 	this->sim_initializing = true;
 	this->simulation->initialize({this->rshift, this->nsteps, particles, this->ngrid, this->gmax,
 		{this->init_method, static_cast<std::uint32_t>(init_seed), this->zeldovich_noise}});
@@ -39,7 +57,7 @@ void AppState::pollSimulation() {
 }
 
 void AppState::recordFrame() {
-	this->frame_rate.update(true);
+	this->frame_rate.update(!this->sim_initialized || this->renderer->drew_particles(), this->backend->refresh_ms());
 	const SimulationStatus status = this->simulation->status();
 	if (!this->sim_initialized || this->pause_state || status.finished) {
 		this->step_rate = {};
@@ -70,6 +88,33 @@ void RateCounter::update(bool ticked) {
 	this->per_second = 1.0f / std::max(span.count() / static_cast<float>(this->ticks.size() - 1), since_last.count());
 }
 
+void FrameRateCounter::update(bool drawn, double refresh_ms) {
+	constexpr auto WINDOW = std::chrono::seconds(1);
+	constexpr auto REFRESH = std::chrono::milliseconds(500);
+
+	const auto now = std::chrono::steady_clock::now();
+	this->frames.push_back({now, drawn});
+	this->drawn_since_update |= drawn;
+	while (this->frames.size() > 2 && now - this->frames[1].time >= WINDOW) {
+		this->frames.pop_front();
+	}
+	if (this->frames.size() < 2 || !this->drawn_since_update || now - this->updated_at < REFRESH) {
+		return;
+	}
+	this->updated_at = now;
+
+	const auto count = static_cast<double>(this->frames.size() - 1);
+	const auto drawn_count = static_cast<double>(std::count_if(this->frames.begin(), this->frames.end() - 1, [](const Frame &frame) { return frame.drawn; }));
+	if (drawn_count == 0.0) {
+		return;
+	}
+	this->drawn_since_update = false;
+	const std::chrono::duration<double, std::milli> span = now - this->frames.front().time;
+	const double reused_ms = (count - drawn_count) * refresh_ms;
+	const double drawn_ms = std::max((span.count() - reused_ms) / drawn_count, span.count() / count);
+	this->per_second = static_cast<float>(1000.0 / drawn_ms);
+}
+
 void AppState::handleSimulationError(const std::string &message) {
 	SDL_Log("Simulation error: %s", message.c_str());
 	this->resetSimulation();
@@ -78,6 +123,8 @@ void AppState::handleSimulationError(const std::string &message) {
 
 bool AppState::recoverGraphics() {
 	this->resetSimulation();
+	this->simulation = this->cpu_simulation.get();
+	this->gpu_simulation.reset();
 	this->renderer.reset();
 	if (!this->backend->recover_device()) {
 		return false;
@@ -102,6 +149,7 @@ void AppState::resetSimulation() {
 	this->sim_initializing = false;
 	this->change_color_palette = true;
 	this->simulation->reset();
+	this->renderer->clear();
 }
 
 void AppState::runSimulation(bool backward) {

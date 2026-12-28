@@ -5,6 +5,7 @@
 #include <fftw3.h>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 
 namespace fft_util {
 
@@ -21,6 +22,8 @@ public:
   fftwf_plan c2r_plan = nullptr;
 };
 
+std::mutex &planner_mutex();
+void init_threads();
 void init_fftw3f(const std::filesystem::path &wisdom_path = {},
                  const std::filesystem::path &bundled_wisdom_path = {});
 void cleanup_fftw3f();

@@ -26,6 +26,19 @@ StepFactors compute_step_factors(const float dt, const double time, const float 
           end_scale};
 }
 
+void generate_particles(std::vector<std::array<float, 3>> &positions,
+                        std::vector<std::array<float, 3>> &velocities,
+                        const int count, const int ngrid, const float grid_length,
+                        const float time_scale, const InitOptions &options) {
+  positions.resize(count);
+  velocities.resize(count);
+  initialize_particles(positions, velocities, grid_length, time_scale, options);
+  enforce_periodic_boundary_conditions(grid_length, positions);
+  std::vector<std::array<float, 3>> accelerations;
+  SortBuffers buffers;
+  sort_particles_by_cell(grid_length, ngrid, positions, velocities, accelerations, buffers);
+}
+
 ParticleMeshSystem::ParticleMeshSystem(const int nbods, const int ngrid,
                                        const float gridlength) {
   ParticleMeshSystem::setup_system(nbods, ngrid, gridlength);

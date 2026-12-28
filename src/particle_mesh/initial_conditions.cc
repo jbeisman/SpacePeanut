@@ -282,10 +282,16 @@ std::size_t estimate_init_bytes(int particles, int ngrid) {
 int max_particle_count(std::size_t budget_bytes, int ngrid) {
   const std::size_t grid_bytes = estimate_init_bytes(0, ngrid);
   if (budget_bytes <= grid_bytes) return 0;
-  const std::size_t per_particle = estimate_init_bytes(1, 0);
-  const int limit = static_cast<int>(std::min<std::size_t>(
-      (budget_bytes - grid_bytes) / per_particle,
-      std::numeric_limits<int>::max()));
+  return largest_lattice_count((budget_bytes - grid_bytes) / estimate_init_bytes(1, 0));
+}
+
+std::size_t estimate_generation_bytes(int particles) {
+  constexpr std::size_t BYTES_PER_PARTICLE = 4 * 12 + 4;
+  return static_cast<std::size_t>(std::max(particles, 0)) * BYTES_PER_PARTICLE;
+}
+
+int largest_lattice_count(std::size_t count_limit) {
+  const int limit = static_cast<int>(std::min<std::size_t>(count_limit, std::numeric_limits<int>::max()));
   const auto cube = [](int s) { return static_cast<long long>(s) * s * s; };
   int side = static_cast<int>(std::cbrt(static_cast<double>(limit)));
   while (cube(side + 1) <= limit) ++side;

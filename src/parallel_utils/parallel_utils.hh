@@ -27,12 +27,11 @@ inline int worker_count() {
 template <typename F> void parallel_for_chunks(const std::size_t n, F &&fn) {
   if (n == 0) return;
 #if defined(USE_OPENMP)
-#pragma omp parallel
-  {
-    const std::size_t t = static_cast<std::size_t>(omp_get_thread_num());
-    const std::size_t nt = static_cast<std::size_t>(omp_get_num_threads());
-    const std::size_t b = n * t / nt;
-    const std::size_t e = n * (t + 1) / nt;
+  const std::size_t m = 8 * static_cast<std::size_t>(omp_get_max_threads());
+#pragma omp parallel for schedule(dynamic, 1)
+  for (std::size_t c = 0; c < m; ++c) {
+    const std::size_t b = n * c / m;
+    const std::size_t e = n * (c + 1) / m;
     if (b < e) fn(b, e);
   }
 #elif defined(USE_TBB)

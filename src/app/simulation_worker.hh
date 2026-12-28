@@ -71,6 +71,7 @@ public:
   std::optional<SimulationError> take_error();
   std::optional<SimulationSnapshot> take_snapshot(std::uint64_t generation);
   bool measuring_fft_plans() const;
+  bool finished();
 
 private:
   struct PendingTarget {

@@ -56,38 +56,35 @@ void AppState::pollSimulation() {
 }
 
 void AppState::recordFrame() {
+	this->frame_rate.update(true);
+	const bool stepped = std::exchange(this->new_sim_frame, false);
+	if (!this->sim_initialized || this->pause_state || this->worker->finished()) {
+		this->step_rate = {};
+	} else {
+		this->step_rate.update(stepped);
+	}
+}
+
+void RateCounter::update(bool ticked) {
 	constexpr auto WINDOW = std::chrono::seconds(1);
 	constexpr auto REFRESH = std::chrono::milliseconds(500);
 
-	const bool counting_sim = this->sim_initialized && !this->pause_state;
-	const bool presented_new = !counting_sim || std::exchange(this->new_sim_frame, false);
-	if (counting_sim != this->counting_sim_frames) {
-		this->counting_sim_frames = counting_sim;
-		this->frame_times.clear();
-	}
-
 	const auto now = std::chrono::steady_clock::now();
-	if (presented_new) {
-		this->frame_times.push_back(now);
+	if (ticked) {
+		this->ticks.push_back(now);
 	}
-	while (this->frame_times.size() > 2 && now - this->frame_times[1] >= WINDOW) {
-		this->frame_times.pop_front();
+	while (this->ticks.size() > 2 && now - this->ticks[1] >= WINDOW) {
+		this->ticks.pop_front();
 	}
 
-	if (this->frame_times.size() < 2) {
-		this->frames_per_second = 0.0f;
+	if (this->ticks.size() < 2 || now - this->updated_at < REFRESH) {
 		return;
 	}
+	this->updated_at = now;
 
-	if (this->frames_per_second > 0.0f && now - this->fps_updated_at < REFRESH) {
-		return;
-	}
-	this->fps_updated_at = now;
-
-	const std::chrono::duration<double> span = this->frame_times.back() - this->frame_times.front();
-	const std::chrono::duration<double> since_last = now - this->frame_times.back();
-	const double interval = std::max(span.count() / static_cast<double>(this->frame_times.size() - 1), since_last.count());
-	this->frames_per_second = interval > 0.0 ? static_cast<float>(1.0 / interval) : 0.0f;
+	const std::chrono::duration<float> span = this->ticks.back() - this->ticks.front();
+	const std::chrono::duration<float> since_last = now - this->ticks.back();
+	this->per_second = 1.0f / std::max(span.count() / static_cast<float>(this->ticks.size() - 1), since_last.count());
 }
 
 void AppState::handleSimulationError(const std::string &message) {

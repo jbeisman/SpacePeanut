@@ -138,6 +138,11 @@ bool SimulationWorker::measuring_fft_plans() const {
   return this->measuring_fft;
 }
 
+bool SimulationWorker::finished() {
+  std::lock_guard lock(this->mutex);
+  return this->at_boundary;
+}
+
 void SimulationWorker::measure_fft_wisdom() {
 #if defined(SDL_PLATFORM_WINDOWS)
   const std::filesystem::path tool = in_dir(app_dir(), "fft_wisdom_gen.exe");

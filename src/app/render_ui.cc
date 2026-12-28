@@ -18,6 +18,7 @@ void renderUI(AppState* app) {
   static const char* init_items[] = {"Zel'dovich", "Uniform random"};
   static const InitMethod init_values[] = {InitMethod::Zeldovich, InitMethod::UniformRandom};
 
+  ImGui::SetNextWindowSize(ImVec2(0.0f, 0.0f), ImGuiCond_Once);
   ImGui::Begin("INPUTS AND CONTROLS");
 
     ImGui::SeparatorText("INPUTS");
@@ -174,9 +175,7 @@ void renderUI(AppState* app) {
       ImGui::PopItemWidth();
 
       ImGui::Checkbox("Cyclical time", &app->reverse_time);
-      if (app->sim_initialized) {
-        ImGui::Text("Time running %s", app->running_backward ? "backward" : "forward");
-      }
+      ImGui::Text("Time running %s", app->running_backward ? "backward" : "forward");
 
     ImGui::SeparatorText("RUNTIME OUTPUT");
 
@@ -188,11 +187,15 @@ void renderUI(AppState* app) {
         ImGui::Text("Current redshift value %.3f", app->current_redshift);
       }
 
-      if (app->frames_per_second > 0.0f) {
-        ImGui::Text("%.3f ms/frame (%.1f FPS)", 1000.0f / app->frames_per_second, app->frames_per_second);
-      } else {
-        ImGui::Text("-- ms/frame (-- FPS)");
-      }
+      const auto show_rate = [](const char *label, float rate, const char *unit, const char *item) {
+        if (rate > 0.0f) {
+          ImGui::Text("%-12s %.1f %s (%.1f ms/%s)", label, rate, unit, 1000.0f / rate, item);
+        } else {
+          ImGui::Text("%-12s -- %s (-- ms/%s)", label, unit, item);
+        }
+      };
+      show_rate("Rendering:", app->frame_rate.per_second, "FPS", "frame");
+      show_rate("Simulation:", app->step_rate.per_second, "steps/s", "step");
 
       if (!app->error_message.empty()) {
         ImGui::PushTextWrapPos(0.0f);

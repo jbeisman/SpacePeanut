@@ -23,6 +23,16 @@
 #include <SDL3/SDL_opengl.h>
 #endif
 
+struct RateCounter {
+  void update(bool ticked);
+
+  float per_second{0.0f};
+
+private:
+  std::deque<std::chrono::steady_clock::time_point> ticks;
+  std::chrono::steady_clock::time_point updated_at{std::chrono::steady_clock::now()};
+};
+
 class AppState {
 public:
   AppState();
@@ -84,17 +94,15 @@ public:
   // Simulation redshift for output display
   double current_redshift{0.0};
   bool running_backward{false};
-  float frames_per_second{0.0f};
+  RateCounter frame_rate;
+  RateCounter step_rate;
   std::string error_message;
   bool measuring_fft_plans{false};
 
 private:
   void handleSimulationError(const std::string &message);
 
-  std::deque<std::chrono::steady_clock::time_point> frame_times;
   bool new_sim_frame{false};
-  bool counting_sim_frames{false};
-  std::chrono::steady_clock::time_point fps_updated_at;
 
   std::uint64_t sim_generation{0};
   std::unique_ptr<Renderer> renderer;

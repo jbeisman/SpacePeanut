@@ -26,20 +26,20 @@
         "CMAKE_CXX_FLAGS_INIT": "-ffast-math -march=native",
         "CMAKE_POSITION_INDEPENDENT_CODE": "ON",
         "USE_OPENMP": "ON",
-        "USE_STD_PARALLEL": "OFF"
+        "USE_TBB": "OFF"
       }
     },
     {
-      "name": "rel-std",
+      "name": "rel-tbb",
       "inherits": "base",
-      "displayName": "Release build with C++ std shared memory CPU parallelism",
-      "description": "Configures the project with a release build type and C++ parallel execution.",
+      "displayName": "Release build with TBB shared memory CPU parallelism",
+      "description": "Configures the project with a release build type and TBB execution.",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_CXX_FLAGS_INIT": "-ffast-math -march=native",
         "CMAKE_POSITION_INDEPENDENT_CODE": "ON",
         "USE_OPENMP": "OFF",
-        "USE_STD_PARALLEL": "ON"
+        "USE_TBB": "ON"
       }
     },
     {
@@ -52,20 +52,20 @@
         "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wpedantic",
         "CMAKE_POSITION_INDEPENDENT_CODE": "ON",
         "USE_OPENMP": "ON",
-        "USE_STD_PARALLEL": "OFF"
+        "USE_TBB": "OFF"
       }
     },
     {
-      "name": "dbg-std",
+      "name": "dbg-tbb",
       "inherits": "base",
-      "displayName": "Debug build with C++ std shared memory CPU parallelism",
-      "description": "Configures the project with a debug build type and C++ parallel execution.",
+      "displayName": "Debug build with TBB shared memory CPU parallelism",
+      "description": "Configures the project with a debug build type and TBB execution.",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wpedantic",
         "CMAKE_POSITION_INDEPENDENT_CODE": "ON",
         "USE_OPENMP": "OFF",
-        "USE_STD_PARALLEL": "ON"
+        "USE_TBB": "ON"
       }
     }
   ],
@@ -76,9 +76,9 @@
       "configurePreset": "rel-omp"
     },
     {
-      "name": "rel-std-build",
-      "displayName": "build Release-std",
-      "configurePreset": "rel-std"
+      "name": "rel-tbb-build",
+      "displayName": "build Release-tbb",
+      "configurePreset": "rel-tbb"
     },
     {
       "name": "dbg-omp-build",
@@ -86,9 +86,9 @@
       "configurePreset": "dbg-omp"
     },
     {
-      "name": "dbg-std-build",
-      "displayName": "build Debug-std",
-      "configurePreset": "dbg-std"
+      "name": "dbg-tbb-build",
+      "displayName": "build Debug-tbb",
+      "configurePreset": "dbg-tbb"
     }
   ],
   "workflowPresets": [
@@ -108,17 +108,17 @@
       ]
     },
     {
-      "name": "rel-std",
-      "displayName": "build Release-std",
-      "description": "Configures and builds Release-std.",
+      "name": "rel-tbb",
+      "displayName": "build Release-tbb",
+      "description": "Configures and builds Release-tbb.",
       "steps": [
         {
           "type": "configure",
-          "name": "rel-std"
+          "name": "rel-tbb"
         },
         {
           "type": "build",
-          "name": "rel-std-build"
+          "name": "rel-tbb-build"
         }
       ]
     },
@@ -138,17 +138,17 @@
       ]
     },
     {
-      "name": "dbg-std",
-      "displayName": "build Debug-std",
-      "description": "Configures and builds Debug-std.",
+      "name": "dbg-tbb",
+      "displayName": "build Debug-tbb",
+      "description": "Configures and builds Debug-tbb.",
       "steps": [
         {
           "type": "configure",
-          "name": "dbg-std"
+          "name": "dbg-tbb"
         },
         {
           "type": "build",
-          "name": "dbg-std-build"
+          "name": "dbg-tbb-build"
         }
       ]
     }

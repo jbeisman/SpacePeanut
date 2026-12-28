@@ -9,21 +9,21 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 ## Add user options
 ## These are provided here as defaults, but should be set in CMakePresets.json
 option(USE_OPENMP "Enable OpenMP parallelization" OFF)
-option(USE_STD_PARALLEL "Enable TBB parallelization" OFF)
+option(USE_TBB "Enable TBB parallelization" OFF)
 
 # IMPORTANT -- this needs to stay toward the top of CMake tree
-# Ensure that only one of USE_OPENMP or USE_STD_PARALLEL is set to true
-if (USE_OPENMP AND NOT USE_STD_PARALLEL)
+# Ensure that only one of USE_OPENMP or USE_TBB is set to true
+if (USE_OPENMP AND NOT USE_TBB)
     message(STATUS "USE_OPENMP is true, building with OpenMP parallel support")
-elseif (USE_STD_PARALLEL AND NOT USE_OPENMP)
-    message(STATUS "USE_STD_PARALLEL is true, building with TBB parallel support")
+elseif (USE_TBB AND NOT USE_OPENMP)
+    message(STATUS "USE_TBB is true, building with TBB parallel support")
 else()
-    message(FATAL_ERROR "ERROR: Incorrect configuration -- Please set only one of USE_STD_PARALLEL or USE_OPENMP to true")
+    message(FATAL_ERROR "ERROR: Incorrect configuration -- Please set only one of USE_TBB or USE_OPENMP to true")
 endif()
 
 # Set compiler definitions
-if (USE_STD_PARALLEL)
-  add_compile_definitions (USE_STD_PARALLEL)
+if (USE_TBB)
+  add_compile_definitions (USE_TBB)
 endif()
 
 if (USE_OPENMP)
@@ -43,12 +43,12 @@ if (USE_OPENMP)
     find_package(OpenMP REQUIRED)
 endif()
 
-if (USE_STD_PARALLEL)
+if (USE_TBB)
     find_package(TBB REQUIRED)
 endif()
 
 # Add FFTW libraries to support threading backend 
-if (USE_STD_PARALLEL AND FFTWF_THREADS_LIB)
+if (USE_TBB AND FFTWF_THREADS_LIB)
     list(APPEND FFTWF_LIBRARIES ${FFTWF_THREADS_LIB})
 endif()
 

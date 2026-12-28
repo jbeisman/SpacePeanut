@@ -24,9 +24,9 @@ This project uses CMake and git. GLEW, GLM, TBB and FFTW3 are built with [vcpkg]
 CMake presets are set, so the build is best invoked with one of the following combinations of Release or Debug builds and OpenMP or TBB backends:
 ```
 cmake --workflow --preset rel-omp
-cmake --workflow --preset rel-std
+cmake --workflow --preset rel-tbb
 cmake --workflow --preset dbg-omp
-cmake --workflow --preset dbg-std
+cmake --workflow --preset dbg-tbb
 ```
 
 Everything is built under `build/`. The program and its shaders are in `build/<preset>/bin/`, for example:

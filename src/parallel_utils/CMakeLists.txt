@@ -10,7 +10,7 @@ add_library(par_utils INTERFACE)
 
 target_sources(par_utils PUBLIC FILE_SET HEADERS FILES ${PAR_PUBLIC_HH_FILES})
 
-if(USE_STD_PARALLEL)
+if(USE_TBB)
 	target_link_libraries(par_utils INTERFACE TBB::tbb)
 endif()
 

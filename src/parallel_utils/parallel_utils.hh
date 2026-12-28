@@ -10,7 +10,7 @@
 
 #if defined(USE_OPENMP)
 #include <omp.h>
-#elif defined(USE_STD_PARALLEL)
+#elif defined(USE_TBB)
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 #include <tbb/task_arena.h>
@@ -19,7 +19,7 @@
 inline int worker_count() {
 #if defined(USE_OPENMP)
   return std::max(1, omp_get_max_threads());
-#elif defined(USE_STD_PARALLEL)
+#elif defined(USE_TBB)
   return std::max(1, tbb::this_task_arena::max_concurrency());
 #endif
 }
@@ -35,7 +35,7 @@ template <typename F> void parallel_for_chunks(const std::size_t n, F &&fn) {
     const std::size_t e = n * (t + 1) / nt;
     if (b < e) fn(b, e);
   }
-#elif defined(USE_STD_PARALLEL)
+#elif defined(USE_TBB)
   tbb::parallel_for(tbb::blocked_range<std::size_t>(0, n),
                     [&fn](const tbb::blocked_range<std::size_t> &r) {
                       fn(r.begin(), r.end());
@@ -49,7 +49,7 @@ template <typename F> void parallel_for_index(const int n, F &&fn) {
   for (int c = 0; c < n; ++c) {
     fn(c);
   }
-#elif defined(USE_STD_PARALLEL)
+#elif defined(USE_TBB)
   if (n <= 0) return;
   tbb::parallel_for(0, n, [&fn](int c) { fn(c); });
 #endif

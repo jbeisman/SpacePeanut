@@ -1,11 +1,9 @@
 #include "simulation_worker.hh"
 #include "gpu_memory.hh"
 #include "parallel_utils.hh"
-#include "fftw3f_util.hh"
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -20,33 +18,8 @@
 #include <SDL3/SDL.h>
 
 namespace {
-std::filesystem::path user_data_dir() {
-  char *pref_path = SDL_GetPrefPath("SpacePeanut", "SpacePeanut");
-  if (!pref_path) {
-    return {};
-  }
-  std::filesystem::path dir(pref_path);
-  SDL_free(pref_path);
-  return dir;
-}
-
-std::filesystem::path app_dir() {
-  const char *base_path = SDL_GetBasePath();
-  return base_path ? std::filesystem::path(base_path) : std::filesystem::path();
-}
-
-std::filesystem::path in_dir(const std::filesystem::path &dir,
-                             const std::filesystem::path &name) {
-  return dir.empty() ? std::filesystem::path() : dir / name;
-}
-
-bool file_exists(const std::filesystem::path &path) {
-  std::error_code ec;
-  return !path.empty() && std::filesystem::exists(path, ec);
-}
-
 DensityLimits compute_density_limits(
-    const std::vector<float, fftwf_allocator<float>> &density) {
+    const std::vector<float> &density) {
   constexpr std::size_t BIN_COUNT = 4096;
   constexpr int BIN_SHIFT = 19;
   constexpr std::size_t TARGET_SAMPLES = 262144;
@@ -122,60 +95,13 @@ std::size_t memory_budget_bytes() {
   return ram > 0 ? ram / 4 * 3 : std::numeric_limits<std::size_t>::max();
 }
 
-SimulationWorker::SimulationWorker()
-    : wisdom_file(in_dir(user_data_dir(), fft_util::wisdom_file_name())),
-      bundled_wisdom_file(in_dir(app_dir(), fft_util::wisdom_file_name())) {
-  this->measuring_fft = !file_exists(this->wisdom_file) &&
-                        !file_exists(this->bundled_wisdom_file);
+SimulationWorker::SimulationWorker() {
   this->thread = std::thread(&SimulationWorker::run, this);
-}
-
-bool SimulationWorker::measuring_fft_plans() const {
-  return this->measuring_fft;
 }
 
 bool SimulationWorker::finished() const {
   std::lock_guard lock(this->mutex);
   return this->at_boundary;
-}
-
-void SimulationWorker::measure_fft_wisdom() {
-#if defined(SDL_PLATFORM_WINDOWS)
-  const std::filesystem::path tool = in_dir(app_dir(), "fft_wisdom_gen.exe");
-#else
-  const std::filesystem::path tool = in_dir(app_dir(), "fft_wisdom_gen");
-#endif
-  if (this->wisdom_file.empty() || !file_exists(tool)) {
-    SDL_Log("Cannot measure FFTW plans at startup; they will be measured when first used.");
-    return;
-  }
-
-  const std::string tool_arg = tool.string();
-  const std::string dir_arg = this->wisdom_file.parent_path().string();
-  const char *args[] = {tool_arg.c_str(), dir_arg.c_str(), nullptr};
-  SDL_Process *process = SDL_CreateProcess(args, false);
-  if (!process) {
-    SDL_Log("Could not start FFTW plan measurement: %s", SDL_GetError());
-    return;
-  }
-
-  int exit_code = 0;
-  bool stopped = false;
-  std::unique_lock lock(this->mutex);
-  while (!SDL_WaitProcess(process, false, &exit_code)) {
-    if (this->cv.wait_for(lock, std::chrono::milliseconds(100),
-                          [this] { return this->stop; })) {
-      SDL_KillProcess(process, false);
-      SDL_WaitProcess(process, true, &exit_code);
-      stopped = true;
-      break;
-    }
-  }
-  lock.unlock();
-  SDL_DestroyProcess(process);
-  if (!stopped && exit_code != 0) {
-    SDL_Log("FFTW plan measurement exited with code %d.", exit_code);
-  }
 }
 
 SimulationWorker::~SimulationWorker() {
@@ -331,11 +257,6 @@ void SimulationWorker::fill_metadata(SimulationSnapshot &snapshot,
 }
 
 void SimulationWorker::run() {
-  if (this->measuring_fft) {
-    this->measure_fft_wisdom();
-    this->measuring_fft = false;
-  }
-
   std::unique_lock lock(this->mutex);
   while (true) {
     this->cv.wait(lock, [this] {
@@ -382,8 +303,7 @@ void SimulationWorker::run() {
             "Not enough memory for this many particles or this grid size.",
             [&] {
               this->simulator.reset();
-              this->simulator = std::make_unique<ParticleMeshSimulator>(
-                  this->wisdom_file, this->bundled_wisdom_file);
+              this->simulator = std::make_unique<ParticleMeshSimulator>();
               this->sim_ngrid = params.ngrid;
               this->sim_gridlen = params.gmax;
               this->simulator->initialize_simulation(params.redshift, params.nsteps,

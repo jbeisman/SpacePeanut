@@ -23,19 +23,3 @@ foreach(test webgpu_fft_test webgpu_physics_test webgpu_simulation_test)
   set_target_properties(${test} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
   add_dependencies(${test} shaders)
 endforeach()
-
-add_dependencies(spacepeanut fft_wisdom_gen)
-
-option(SP_GENERATE_FFT_WISDOM "Measure FFTW plans at build time when none exist for this thread count" ON)
-
-if(SP_GENERATE_FFT_WISDOM)
-  add_custom_target(fft_wisdom ALL
-    COMMAND "${CMAKE_COMMAND}"
-            "-DTOOL=$<TARGET_FILE:fft_wisdom_gen>"
-            "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/bin"
-            -P "${PROJECT_SOURCE_DIR}/cmake/RunFftWisdomGen.cmake"
-    USES_TERMINAL
-    VERBATIM
-  )
-  add_dependencies(fft_wisdom fft_wisdom_gen)
-endif()

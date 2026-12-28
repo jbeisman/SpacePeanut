@@ -18,4 +18,4 @@ add_library(pm_gravity SHARED)
 target_sources(pm_gravity PRIVATE ${PM_GRAV_CC_FILES})
 target_sources(pm_gravity PUBLIC FILE_SET HEADERS FILES ${PM_GRAV_PUBLIC_HH_FILES})
 
-target_link_libraries(pm_gravity PRIVATE fft_utils par_utils grid_utils ${FFTWF_LIBRARIES})
+target_link_libraries(pm_gravity PRIVATE fft_utils par_utils grid_utils)

@@ -1,8 +1,6 @@
 
 #pragma once
 
-#include "fftw3f_allocator.hh"
-#include "fftw3f_util.hh"
 #include <complex>
 #include "grid_utils.hh"
 #include "private_grids.hh"
@@ -21,19 +19,19 @@ the particles.
 */
 int compute_grid_mass_distribution(
     const GridConst &grid, const std::vector<std::array<float, 3>> &pPos,
-    std::vector<float, fftwf_allocator<float>> &gMass, PrivateGrids &grids);
+    std::vector<float> &gMass, PrivateGrids &grids);
 
 float compute_potential_factor(const GridConst &grid, float time_scale);
 
 void compute_grid_potential(
-    const GridConst &grid, const fft_util::Plans *fft_plans,
-    const float time_scale,
-    std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> &fMass,
-    std::vector<float, fftwf_allocator<float>> &gPot);
+    const GridConst &grid, const float time_scale,
+    const std::vector<float> &gMass,
+    std::vector<std::complex<float>> &fMass,
+    std::vector<float> &gPot);
 
 void compute_grid_acceleration(
     const GridConst &grid,
-    const std::vector<float, fftwf_allocator<float>> &gPot,
+    const std::vector<float> &gPot,
     std::vector<std::array<float, 3>> &gAcc);
 
 void compute_particle_acceleration(

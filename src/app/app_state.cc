@@ -39,7 +39,6 @@ void AppState::pollSimulation() {
 	}
 
 	const SimulationStatus status = this->simulation->status();
-	this->measuring_fft_plans = status.preparing;
 	this->current_redshift = status.redshift;
 	this->running_backward = status.backward;
 	this->at_start = status.at_start;

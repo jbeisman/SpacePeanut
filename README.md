@@ -30,7 +30,7 @@ cmake --workflow --preset rel-omp
 ./build/rel-omp/bin/spacepeanut
 ```
 
-The first build needs network access and takes a while, because it downloads and compiles Dawn, FFTW and the other dependencies with [vcpkg](https://github.com/microsoft/vcpkg). It uses `$VCPKG_ROOT` if that is set, and otherwise clones vcpkg into `~/.cache/spacepeanut/vcpkg`.
+The first build needs network access and takes a while, because it downloads and compiles Dawn and the other dependencies with [vcpkg](https://github.com/microsoft/vcpkg). It uses `$VCPKG_ROOT` if that is set, and otherwise clones vcpkg into `~/.cache/spacepeanut/vcpkg`.
 
 | Preset | Build type | CPU threading |
 |---|---|---|
@@ -38,8 +38,6 @@ The first build needs network access and takes a while, because it downloads and
 | `rel-tbb` | Release | TBB |
 | `dbg-omp` | Debug | OpenMP |
 | `dbg-tbb` | Debug | TBB |
-
-The build also measures the fastest FFTW plans for your machine. To skip this, run `cmake --preset rel-omp -DSP_GENERATE_FFT_WISDOM=OFF` before the workflow command, and the app will measure them the first time it starts.
 
 ## Using it
 Press the play button to create a universe and run it, or INITIALIZE to look at the starting state first. Drag to rotate the view, scroll to zoom, and press Escape to quit. To change the inputs of an existing simulation, press RESET and start again.
@@ -59,3 +57,5 @@ The universe expands according to a flat ΛCDM model with Ωm = 0.3158, ΩΛ = 0
 
 ## License
 [MIT](LICENSE)
+
+The fast Fourier transforms on the CPU use files from [ducc0](https://github.com/mreineck/ducc), included in [third_party/ducc0](third_party/ducc0) under the [3-clause BSD license](third_party/ducc0/LICENSE).

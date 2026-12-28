@@ -53,7 +53,6 @@ struct SimulationControls {
 };
 
 struct SimulationStatus {
-  bool preparing{false};
   bool initialized{false};
   bool new_frame{false};
   bool finished{false};

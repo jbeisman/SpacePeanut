@@ -1,6 +1,6 @@
 
 #include "app.hh"
-#include "fftw3f_util.hh"
+#include "fft_util.hh"
 #include "simulation_worker.hh"
 #include <algorithm>
 #include <limits>
@@ -239,9 +239,7 @@ void renderUI(AppState* app) {
 
     ImGui::SeparatorText("RUNTIME OUTPUT");
 
-      if (app->measuring_fft_plans) {
-        ImGui::Text("Measuring FFT plans for this machine (one time)...");
-      } else if (app->sim_initializing) {
+      if (app->sim_initializing) {
         ImGui::Text("Initializing simulation...");
       } else {
         ImGui::Text("Current redshift value %.3f", app->current_redshift);

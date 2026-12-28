@@ -1,24 +1,12 @@
 
 #include "simulator.hh"
-#include "fftw3f_util.hh"
 #include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <mutex>
 
 
-ParticleMeshSimulator::ParticleMeshSimulator(const std::filesystem::path &fft_wisdom_file,
-                                             const std::filesystem::path &bundled_fft_wisdom_file) {
-  const std::lock_guard lock(fft_util::planner_mutex());
-  fft_util::init_fftw3f(fft_wisdom_file, bundled_fft_wisdom_file);
-  this->pm_system = std::make_unique<ParticleMeshSystem>();
-}
-
-ParticleMeshSimulator::~ParticleMeshSimulator() {
-  const std::lock_guard lock(fft_util::planner_mutex());
-  this->pm_system.reset();
-  fft_util::cleanup_fftw3f();
-}
+ParticleMeshSimulator::ParticleMeshSimulator()
+    : pm_system(std::make_unique<ParticleMeshSystem>()) {}
 
 void ParticleMeshSimulator::initialize_simulation(const double redshift,
                                                   const int ntimesteps,
@@ -26,7 +14,6 @@ void ParticleMeshSimulator::initialize_simulation(const double redshift,
                                                   const int ngrid,
                                                   const float gridlength,
                                                   const InitOptions &options) {
-  const std::lock_guard lock(fft_util::planner_mutex());
   this->pm_system->setup_system(particle_count(nbods, options.method), ngrid,
                                 gridlength);
   this->space_time.setup_time(redshift, ntimesteps);
@@ -65,7 +52,7 @@ ParticleMeshSimulator::get_mass_density() {
   return this->pm_system->gMass.data();
 }
 
-std::vector<float, fftwf_allocator<float>>&
+std::vector<float>&
 ParticleMeshSimulator::get_mass_density_ref() {
   return this->pm_system->gMass;
 }

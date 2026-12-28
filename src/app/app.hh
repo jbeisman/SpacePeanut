@@ -56,14 +56,14 @@ public:
   void zoomUpdate(float scroll_offset);
 
   // Simulation input parameters
-  int ngrid{64};
-  int nbods{2097152};
-  int nbods_lattice{2097152};
-  float gmax{128.0f};
+  int ngrid{128};
+  int nbods{4096000};
+  int nbods_lattice{4096000};
+  float gmax{36.0f};
   double rshift{50.0};
   int nsteps{1000};
   InitMethod init_method{InitMethod::Zeldovich};
-  bool zeldovich_noise{true};
+  bool zeldovich_noise{false};
   bool use_seed{false};
   int seed{1};
   std::optional<int> used_seed;
@@ -83,12 +83,12 @@ public:
   float evolution_speed{1.0f};
 
   // Display controls
-  Color::ColorType color{Color::ColorType::Magma};
+  Color::ColorType color{Color::ColorType::BlueOrange};
   DisplaySettings display;
 
   // Imgui combo box selectors
-  int ngrid_selector{1};
-  int color_selector{0};
+  int ngrid_selector{2};
+  int color_selector{1};
   int init_selector{0};
 
   // Simulation redshift for output display

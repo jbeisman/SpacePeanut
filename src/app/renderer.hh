@@ -18,9 +18,9 @@
 
 struct DisplaySettings {
   bool glow{true};
-  bool soft{true};
+  bool soft{false};
   bool log_scale{true};
-  float exposure{4.0f};
+  float exposure{50.0f};
 };
 
 struct DensityUniforms {

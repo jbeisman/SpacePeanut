@@ -73,7 +73,7 @@ void renderUI(AppState* app) {
       const std::size_t budget = memory_budget_bytes();
       const int max_count = max_particle_count(budget, app->ngrid);
       int &requested = app->init_method == InitMethod::Zeldovich ? app->nbods_lattice : app->nbods;
-      if (requested < 1) requested = 2097152;
+      if (requested < 1) requested = 4096000;
       if (max_count > 0 && particle_count(requested, InitMethod::Zeldovich) > max_count) {
         requested = max_count;
       }
@@ -110,7 +110,7 @@ void renderUI(AppState* app) {
       }
 
       ImGui::InputFloat("Grid length", &app->gmax, 0.0f, 0.0f, "%.7g");
-      if (!(app->gmax > 0.0f)) app->gmax = 128.0f;
+      if (!(app->gmax > 0.0f)) app->gmax = 36.0f;
       if (app->gmax > 1.0e6f) app->gmax = 1.0e6f;
 
       ImGui::InputInt("Number of timesteps", &app->nsteps, 0, 0);

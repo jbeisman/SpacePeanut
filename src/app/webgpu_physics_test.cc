@@ -258,7 +258,7 @@ bool test_stages(const WebGPUContext &context, WebGPUPhysics &physics, const CPU
 }
 
 StepFactors next_factors(const SpaceTime &time) {
-  return compute_step_factors(static_cast<float>(time.get_dt()), time.get_time_current(), 1.0f);
+  return compute_step_factors(static_cast<float>(time.get_dt()), time.get_time_current());
 }
 
 void step(CPURun &cpu) {

@@ -49,7 +49,6 @@ struct FrameTarget {
 
 struct SimulationControls {
   bool running;
-  float evolution_speed;
   bool reverse_time;
 };
 

@@ -143,7 +143,7 @@ bool WebGPUSimulation::begin_step(const SimulationControls &controls) {
   if (this->current.finished) {
     return false;
   }
-  this->run->physics.prepare_step(compute_step_factors(static_cast<float>(this->time.get_dt()), this->time.get_time_current(), 1.0f));
+  this->run->physics.prepare_step(compute_step_factors(static_cast<float>(this->time.get_dt()), this->time.get_time_current()));
   this->time.advance();
   this->run->next_piece = 0;
   return true;

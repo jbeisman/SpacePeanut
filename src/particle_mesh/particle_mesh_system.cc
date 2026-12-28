@@ -15,14 +15,14 @@ constexpr int SORT_INTERVAL = 100;
 constexpr std::size_t RESORT_MIN_BYTES = std::size_t{64} << 20;
 }
 
-StepFactors compute_step_factors(const float dt, const double time, const float speed) {
+StepFactors compute_step_factors(const float dt, const double time) {
   const float half_dt = dt / 2;
   const float start_scale = std::exp(time);
   const float middle_scale = std::exp(time + half_dt);
   const float end_scale = std::exp(time + dt);
-  return {speed * half_dt / compute_H(start_scale),
+  return {half_dt / compute_H(start_scale),
           dt / (compute_H(middle_scale) * middle_scale * middle_scale),
-          speed * half_dt / compute_H(end_scale),
+          half_dt / compute_H(end_scale),
           end_scale};
 }
 
@@ -77,8 +77,8 @@ void ParticleMeshSystem::initialize_system(const float time_scale,
   get_acceleration(time_scale);
 }
 
-void ParticleMeshSystem::integrate_timestep(const float dt, const double time, float speed) {
-  const StepFactors factors = compute_step_factors(dt, time, speed);
+void ParticleMeshSystem::integrate_timestep(const float dt, const double time) {
+  const StepFactors factors = compute_step_factors(dt, time);
 
   // Update velocity to time t + dt/2 using time t acceleration
   update_particle(factors.opening_kick, pAcc, pVel);

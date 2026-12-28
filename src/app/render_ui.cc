@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <limits>
 #include <string>
-#include <numbers>
 
 void renderUI(AppState* app) {
 
@@ -38,11 +37,13 @@ void renderUI(AppState* app) {
 
       if (app->init_method == InitMethod::Zeldovich) {
         ImGui::Checkbox("Add noise", &app->zeldovich_noise);
+        ImGui::SetItemTooltip("Hide the regular lattice pattern in the starting positions");
       }
 
       if (ImGui::Checkbox("Fixed seed", &app->use_seed) && app->use_seed && app->used_seed) {
         app->seed = *app->used_seed;
       }
+      ImGui::SetItemTooltip("Use the same seed each time to get the same starting state");
       ImGui::SameLine();
       ImGui::BeginDisabled(!app->use_seed);
       ImGui::SetNextItemWidth(std::max(ImGui::GetWindowWidth() * 0.4f - (ImGui::GetCursorPosX() - ImGui::GetCursorStartPos().x), ImGui::GetFontSize() * 4.0f));
@@ -128,10 +129,12 @@ void renderUI(AppState* app) {
       }
 
       ImGui::InputFloat("Grid length", &app->gmax, 0.0f, 0.0f, "%.7g");
+      ImGui::SetItemTooltip("Side of the simulated box, in Mpc/h");
       if (!(app->gmax > 0.0f)) app->gmax = 36.0f;
       if (app->gmax > 1.0e6f) app->gmax = 1.0e6f;
 
       ImGui::InputInt("Number of timesteps", &app->nsteps, 0, 0);
+      ImGui::SetItemTooltip("Steps between redshift %g and today", app->rshift);
       if (app->nsteps < 1) app->nsteps = 1000;
 
       ImGui::PopItemWidth();
@@ -232,14 +235,7 @@ void renderUI(AppState* app) {
       }
 
       ImGui::Checkbox("Cyclical time", &app->reverse_time);
-
-      ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.33f);
-      const bool gravity_boost = !app->usesGPUCompute();
-      ImGui::BeginDisabled(!gravity_boost);
-      ImGui::SliderFloat("Gravity boost", &app->evolution_speed, 1.0f, 2.0f * std::numbers::pi_v<float>, "Value: %.2f");
-      ImGui::EndDisabled();
-      if (!gravity_boost) ImGui::SetItemTooltip("Only available with CPU compute");
-      ImGui::PopItemWidth();
+      ImGui::SetItemTooltip("Loop time by reversing direction at end of time series");
 
     ImGui::SeparatorText("RUNTIME OUTPUT");
 

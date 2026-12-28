@@ -228,15 +228,12 @@ std::uint64_t SimulationWorker::reset() {
   return ++this->generation;
 }
 
-void SimulationWorker::set_controls(bool running, float evolution_speed,
-                                    bool reverse_time) {
+void SimulationWorker::set_controls(bool running, bool reverse_time) {
   std::lock_guard lock(this->mutex);
-  if (this->running == running && this->evolution_speed == evolution_speed &&
-      this->reverse_time == reverse_time) {
+  if (this->running == running && this->reverse_time == reverse_time) {
     return;
   }
   this->running = running;
-  this->evolution_speed = evolution_speed;
   this->reverse_time = reverse_time;
   this->at_boundary = false;
   this->cv.notify_all();
@@ -447,7 +444,6 @@ void SimulationWorker::run() {
     }
 
     const std::uint64_t gen = this->sim_generation;
-    const float speed = this->evolution_speed;
     const bool reverse = this->reverse_time;
     const std::optional<bool> backward = std::exchange(this->pending_backward, std::nullopt);
     lock.unlock();
@@ -456,7 +452,7 @@ void SimulationWorker::run() {
     std::optional<std::string> failure = capture_failure(
         "Ran out of memory while running the simulation.", [&] {
           if (backward) this->simulator->set_backward(*backward);
-          advanced = this->simulator->advance_single_timestep(speed, reverse);
+          advanced = this->simulator->advance_single_timestep(reverse);
           this->fill_metadata(this->back, gen);
         });
 
@@ -466,8 +462,7 @@ void SimulationWorker::run() {
     } else if (gen == this->generation) {
       if (advanced) {
         this->stepped = true;
-      } else if (this->evolution_speed == speed && this->reverse_time == reverse &&
-                 !this->pending_backward) {
+      } else if (this->reverse_time == reverse && !this->pending_backward) {
         this->at_boundary = true;
       }
     }

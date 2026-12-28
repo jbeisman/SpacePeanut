@@ -20,11 +20,6 @@ void AppState::selectSimulation() {
 	}
 }
 
-bool AppState::usesGPUCompute() const {
-	const bool has_simulation = this->sim_initialized || this->sim_initializing;
-	return has_simulation ? this->simulation == this->gpu_simulation.get() : this->gpu_compute;
-}
-
 void AppState::initializeSimulation() {
 	const int particles = this->init_method == InitMethod::Zeldovich ? this->nbods_lattice : this->nbods;
 	const int init_seed = this->use_seed ? this->seed : static_cast<int>(std::random_device{}() >> 1);
@@ -38,7 +33,7 @@ void AppState::initializeSimulation() {
 
 void AppState::pollSimulation() {
 	try {
-		this->simulation->update({!this->pause_state, this->evolution_speed, this->reverse_time}, *this->renderer);
+		this->simulation->update({!this->pause_state, this->reverse_time}, *this->renderer);
 	} catch (const std::exception &e) {
 		this->handleSimulationError(e.what());
 	}

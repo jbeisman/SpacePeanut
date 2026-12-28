@@ -35,7 +35,6 @@ public:
   // Simulation and rendering control functions
   void initializeSimulation();
   void pollSimulation();
-  bool usesGPUCompute() const;
   bool recoverGraphics();
   void displaySimulation(int width, int height);
   void resetSimulation();
@@ -75,7 +74,6 @@ public:
   bool mouse_dragging{false};
   bool change_color_palette{true};
   bool reverse_time{false};
-  float evolution_speed{1.0f};
 
   // Display controls
   Color::ColorType color{Color::ColorType::BlueOrange};

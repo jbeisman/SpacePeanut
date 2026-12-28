@@ -18,7 +18,7 @@ struct StepFactors {
   float time_scale;
 };
 
-StepFactors compute_step_factors(float dt, double time, float speed);
+StepFactors compute_step_factors(float dt, double time);
 
 void generate_particles(std::vector<std::array<float, 3>> &positions,
                         std::vector<std::array<float, 3>> &velocities,
@@ -31,7 +31,7 @@ public:
   ParticleMeshSystem(const int nbods, const int ngrid, const float gridlength);
   void setup_system(const int nbods, const int ngrid, const float gridlength);
   void initialize_system(const float time_scale, const InitOptions &options);
-  void integrate_timestep(const float dt, const double time, float speed=1.0f);
+  void integrate_timestep(const float dt, const double time);
 
   std::vector<std::array<float, 3>> pPos;           // particle positions
   std::vector<std::array<float, 3>> pVel;           // particle velocities

@@ -68,7 +68,7 @@ public:
   }
 
   void initialize(const SimulationParams &params) {
-    this->controls = {false, 1.0f, false};
+    this->controls = {false, false};
     this->simulation->initialize(params);
   }
 
@@ -145,7 +145,7 @@ public:
   void drag(int distance) { this->renderer.camera.update_drag({WIDTH / 2.0f + static_cast<float>(distance % 200), HEIGHT / 2.0f}, {WIDTH, HEIGHT}); }
   void set_backward(bool backward) { this->simulation->set_backward(backward); }
 
-  SimulationControls controls{false, 1.0f, false};
+  SimulationControls controls{false, false};
   int frames_shown{0};
 
 private:

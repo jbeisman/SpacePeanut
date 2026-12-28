@@ -34,12 +34,12 @@ void ParticleMeshSimulator::initialize_simulation(const double redshift,
       this->space_time.get_time_scale(), options);
 }
 
-bool ParticleMeshSimulator::advance_single_timestep(float evolution_speed, bool reverse_time) {
+bool ParticleMeshSimulator::advance_single_timestep(bool reverse_time) {
 
   if (!this->space_time.begin_step(reverse_time)) return false;
 
   this->pm_system->integrate_timestep(static_cast<float>(this->space_time.get_dt()),
-                                      this->space_time.get_time_current(), evolution_speed);
+                                      this->space_time.get_time_current());
   this->space_time.advance();
   return true;
 }

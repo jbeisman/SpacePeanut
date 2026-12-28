@@ -16,7 +16,7 @@ public:
                              const int nbods, const int ngrid,
                              const float gridlength,
                              const InitOptions &options);
-  bool advance_single_timestep(float evolution_speed, bool reverse_time);
+  bool advance_single_timestep(bool reverse_time);
   void set_backward(bool backward);
   bool running_backward() const;
   bool at_start() const;

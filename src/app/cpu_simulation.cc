@@ -27,7 +27,7 @@ void CPUSimulation::update(const SimulationControls &controls, WebGPURenderer &r
     throw std::runtime_error(error->message);
   }
 
-  this->worker.set_controls(controls.running, controls.evolution_speed, controls.reverse_time);
+  this->worker.set_controls(controls.running, controls.reverse_time);
 
   const std::optional<SimulationSnapshot> snapshot = this->worker.take_snapshot(this->generation);
   if (!snapshot) {

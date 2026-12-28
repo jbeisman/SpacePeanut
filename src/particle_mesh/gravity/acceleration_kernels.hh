@@ -1,9 +1,9 @@
 
 #pragma once
 
-#include "fftw3f_util.hh"
 #include "grid_utils.hh"
 #include <array>
+#include <complex>
 #include <cstddef>
 #include <limits>
 #include <utility>
@@ -24,7 +24,7 @@ inline void kernel_grid_mass_CIC(float PARTICLE_WEIGHT,
 
 // Solve Poisson's equation for gravitational potential in Fourier Space
 inline void kernel_grid_potential(int NG, int NGH, float kfac, int i, int j,
-                                  int k, fftwf_complex *fMass) {
+                                  int k, std::complex<float> *fMass) {
   // Frequency domain aliasing
   int wX = (i < NGH) ? i : i - NG;
   int wY = (j < NGH) ? j : j - NG;
@@ -38,8 +38,7 @@ inline void kernel_grid_potential(int NG, int NGH, float kfac, int i, int j,
   // Compute potential in Fourier space
   const std::size_t fft_idx =
       (static_cast<std::size_t>(i) * NG + j) * NGH + k;
-  fMass[fft_idx][0] *= k_squared_inv;
-  fMass[fft_idx][1] *= k_squared_inv;
+  fMass[fft_idx] *= k_squared_inv;
 }
 
 // Calculate grid acceleration from gradient of potential via 4th-order central finite difference

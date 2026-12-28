@@ -22,4 +22,4 @@ add_library(pm_system SHARED)
 target_sources(pm_system PRIVATE ${PM_CC_FILES})
 target_sources(pm_system PUBLIC FILE_SET HEADERS FILES ${PM_PUBLIC_HH_FILES})
 
-target_link_libraries(pm_system PUBLIC fft_utils par_utils grid_utils boundary_cond pm_gravity particle_sort PRIVATE ${FFTWF_LIBRARIES})
+target_link_libraries(pm_system PUBLIC fft_utils par_utils grid_utils boundary_cond pm_gravity particle_sort)

@@ -1,5 +1,5 @@
 #include "acceleration.hh"
-#include "fftw3f_util.hh"
+#include "fft_util.hh"
 #include "parallel_utils.hh"
 #include "particle_mesh_system.hh"
 #include "periodic_boundary.hh"
@@ -16,15 +16,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <filesystem>
 #include <functional>
 #include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include <SDL3/SDL.h>
 
 namespace {
 constexpr float GRID_LENGTH = 36.0f;
@@ -517,9 +514,6 @@ int main(int argc, char **argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
   try {
     const Options options = parse_options(argc, argv);
-    const char *base_path = SDL_GetBasePath();
-    fft_util::init_fftw3f({}, std::filesystem::path(base_path ? base_path : "") / fft_util::wisdom_file_name());
-
     const TestDevice test = create_device();
     bool passed = true;
     check_errors(test.context, "Not enough GPU memory for the overflow test.", [&] { passed &= test_overflow(test.context, options.workgroup); });

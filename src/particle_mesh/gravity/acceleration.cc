@@ -1,6 +1,7 @@
 
 #include "acceleration.hh"
 #include "acceleration_kernels.hh"
+#include "fft_util.hh"
 #include "parallel_utils.hh"
 #include "lambdaCDM.hh"
 #include <algorithm>
@@ -205,7 +206,7 @@ int deposit_mass_private(const int NG, const float PARTICLE_WEIGHT,
 
 int compute_grid_mass_distribution(
     const GridConst &grid, const std::vector<std::array<float, 3>> &pPos,
-    std::vector<float, fftwf_allocator<float>> &gMass, PrivateGrids &grids) {
+    std::vector<float> &gMass, PrivateGrids &grids) {
   const double NG = grid.NGRID;
   const float PARTICLE_WEIGHT =
       static_cast<float>(NG * NG * NG / static_cast<double>(pPos.size()));
@@ -222,19 +223,19 @@ float compute_potential_factor(const GridConst &grid, const float time_scale) {
 }
 
 void compute_grid_potential(
-    const GridConst &grid, const fft_util::Plans *fft_plans,
-    const float time_scale,
-    std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> &fMass,
-    std::vector<float, fftwf_allocator<float>> &gPot) {
+    const GridConst &grid, const float time_scale,
+    const std::vector<float> &gMass,
+    std::vector<std::complex<float>> &fMass,
+    std::vector<float> &gPot) {
   const int NG = grid.NGRID;
   const int NGH = grid.NGRID_HALF;
 
   // Transform density field to Fourier space with forward DFT
-  fftwf_execute(fft_plans->r2c_plan);
+  fft_util::forward(NG, gMass.data(), fMass.data());
 
   // Compute potential field by solving Poisson's equation in Fourier space
   const float kfac = compute_potential_factor(grid, time_scale);
-  auto *fM = reinterpret_cast<fftwf_complex *>(fMass.data());
+  auto *fM = fMass.data();
   parallel_for_chunks(static_cast<std::size_t>(NG) * NG,
                       [NG, NGH, kfac, fM](std::size_t b, std::size_t e) {
                         for (std::size_t ij = b; ij < e; ++ij) {
@@ -247,7 +248,7 @@ void compute_grid_potential(
                       });
 
   // Transform potential field to real space with inverse DFT
-  fftwf_execute(fft_plans->c2r_plan);
+  fft_util::inverse_in_place(NG, fMass.data(), gPot.data());
 
   // Normalize the potential field after inverse DFT
   const float normfactor =
@@ -257,7 +258,7 @@ void compute_grid_potential(
 
 void compute_grid_acceleration(
     const GridConst &grid,
-    const std::vector<float, fftwf_allocator<float>> &gPot,
+    const std::vector<float> &gPot,
     std::vector<std::array<float, 3>> &gAcc) {
   const int NG = grid.NGRID;
   const auto *gP = gPot.data();

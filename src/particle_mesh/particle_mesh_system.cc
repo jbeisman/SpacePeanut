@@ -57,9 +57,9 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
   const std::size_t ng = static_cast<std::size_t>(ngrid);
   const std::size_t ncell = ng * ng * ng;
   gAcc = std::vector<std::array<float, 3>>(ncell);
-  gPot = std::vector<float, fftwf_allocator<float>>(ncell);
-  gMass = std::vector<float, fftwf_allocator<float>>(ncell);
-  fMass = std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>>(ng * ng * (ng / 2 + 1));
+  gPot = std::vector<float>(ncell);
+  gMass = std::vector<float>(ncell);
+  fMass = std::vector<std::complex<float>>(ng * ng * (ng / 2 + 1));
   grid = GridConst(ngrid, gridlength);
   sort_buffers = SortBuffers{};
   private_grids = PrivateGrids{};
@@ -67,9 +67,6 @@ void ParticleMeshSystem::setup_system(const int nbods, const int ngrid,
 
 void ParticleMeshSystem::initialize_system(const float time_scale,
                                            const InitOptions &options) {
-  // Set plans for FFTW3 foward and backward 3D DFTs
-  fft_plans = fft_util::create_plans(grid.NGRID, gMass.data(), gPot.data(), reinterpret_cast<fftwf_complex *>(fMass.data()));
-
   // Initialize grid utilities
   GridCIC::set_grid(grid.NGRID, grid.GMAX);
   GridIDX::set_grid(grid.NGRID);
@@ -126,7 +123,7 @@ void ParticleMeshSystem::get_acceleration(const float time_scale) {
     if (slabs > sorted_slabs + extra_limit) resort_pending = true;
   }
 
-  compute_grid_potential(grid, fft_plans.get(), time_scale, fMass, gPot);
+  compute_grid_potential(grid, time_scale, gMass, fMass, gPot);
 
   compute_grid_acceleration(grid, gPot, gAcc);
 

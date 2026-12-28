@@ -1,5 +1,4 @@
-#include "fftw3f_allocator.hh"
-#include "fftw3f_util.hh"
+#include "fft_util.hh"
 #include "webgpu_fft.hh"
 #include "webgpu_test_util.hh"
 #include "webgpu_util.hh"
@@ -12,13 +11,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <filesystem>
 #include <functional>
 #include <random>
 #include <string>
 #include <vector>
-
-#include <SDL3/SDL.h>
 
 namespace {
 constexpr double RMS_TOLERANCE = 1e-6;
@@ -103,11 +99,9 @@ bool test_grid(const TestDevice &test, int ngrid) {
   const std::size_t row = n / 2 + 1;
   const std::size_t real_count = n * n * n;
   const std::size_t complex_count = n * n * row;
-  std::vector<float, fftwf_allocator<float>> input(real_count);
-  std::vector<float, fftwf_allocator<float>> output(real_count);
-  std::vector<Complex, fftwf_allocator<Complex>> spectrum(complex_count);
-  auto *fftw_spectrum = reinterpret_cast<fftwf_complex *>(spectrum.data());
-  const auto plans = fft_util::create_plans(ngrid, input.data(), output.data(), fftw_spectrum);
+  std::vector<float> input(real_count);
+  std::vector<float> output(real_count);
+  std::vector<Complex> spectrum(complex_count);
 
   std::mt19937 generator(ngrid);
   std::uniform_real_distribution<float> distribution(0.0f, 2.0f);
@@ -117,20 +111,29 @@ bool test_grid(const TestDevice &test, int ngrid) {
   std::vector<double> cpu_inverse;
   std::vector<Complex> expected;
   for (int run = 0; run < TIMING_RUNS; ++run) {
-    cpu_forward.push_back(milliseconds([&] { fftwf_execute(plans->r2c_plan); }));
+    cpu_forward.push_back(milliseconds([&] { fft_util::forward(ngrid, input.data(), spectrum.data()); }));
     if (run == 0) {
       expected.assign(spectrum.begin(), spectrum.end());
     }
-    cpu_inverse.push_back(milliseconds([&] { fftwf_execute(plans->c2r_plan); }));
+    cpu_inverse.push_back(milliseconds([&] { fft_util::inverse_in_place(ngrid, spectrum.data(), output.data()); }));
   }
 
+  std::vector<float> centered(real_count);
+  std::transform(input.begin(), input.end(), centered.begin(), [](float value) { return value - 1.0f; });
+  std::vector<Complex> centered_spectrum(complex_count);
+  fft_util::forward(ngrid, centered.data(), centered_spectrum.data());
+
   const auto padded_index = [n](std::size_t i) { return i / n * (n + 2) + i % n; };
-  const wgpu::Buffer real_input = upload_grid(context, size, [&](float *data) {
-    std::fill_n(data, complex_count * 2, 1e6f);
-    for (std::size_t i = 0; i < real_count; ++i) {
-      data[padded_index(i)] = input[i];
-    }
-  });
+  const auto upload_real = [&](const std::vector<float> &values) {
+    return upload_grid(context, size, [&](float *data) {
+      std::fill_n(data, complex_count * 2, 1e6f);
+      for (std::size_t i = 0; i < real_count; ++i) {
+        data[padded_index(i)] = values[i];
+      }
+    });
+  };
+  const wgpu::Buffer real_input = upload_real(input);
+  const wgpu::Buffer centered_input = upload_real(centered);
   const wgpu::Buffer complex_input = upload_grid(context, size, [&](float *data) {
     std::memcpy(data, expected.data(), size);
   });
@@ -149,19 +152,24 @@ bool test_grid(const TestDevice &test, int ngrid) {
   };
 
   double power = 0.0;
-  for (std::size_t i = 1; i < complex_count; ++i) {
-    power += std::norm(std::complex<double>(expected[i]));
+  for (const Complex &value : centered_spectrum) {
+    power += std::norm(std::complex<double>(value));
   }
-  const double spectrum_scale = std::sqrt(power / static_cast<double>(complex_count - 1));
+  const double spectrum_scale = std::sqrt(power / static_cast<double>(complex_count));
   const double cells = static_cast<double>(real_count);
   const auto original = [&](std::size_t i) { return static_cast<double>(input[i]); };
   bool passed = true;
 
+  run(&centered_input, false);
+  read_buffer(context, grid, size, [&](const void *data) {
+    const auto *values = static_cast<const Complex *>(data);
+    passed &= report("forward", compare(complex_count, [&](std::size_t i) { return values[i]; },
+                                        [&](std::size_t i) { return centered_spectrum[i]; }, spectrum_scale));
+  });
+
   run(&real_input, false);
   read_buffer(context, grid, size, [&](const void *data) {
     const auto *values = static_cast<const Complex *>(data);
-    passed &= report("forward", compare(complex_count - 1, [&](std::size_t i) { return values[i + 1]; },
-                                        [&](std::size_t i) { return expected[i + 1]; }, spectrum_scale));
     const double mean_error = std::abs(std::complex<double>(values[0]) - std::complex<double>(expected[0])) / std::abs(expected[0]);
     passed &= report("mean", {mean_error, mean_error});
   });
@@ -177,9 +185,9 @@ bool test_grid(const TestDevice &test, int ngrid) {
   run(&complex_input, true);
   check_real("inverse", [&](std::size_t i) { return output[i] / cells; }, 1.0);
   const Difference baseline = compare(real_count, [&](std::size_t i) { return output[i] / cells; }, original, 1.0);
-  std::printf("  FFTW round trip alone: rms %.1e  max %.1e\n", baseline.rms, baseline.max);
+  std::printf("  CPU round trip alone: rms %.1e  max %.1e\n", baseline.rms, baseline.max);
 
-  std::printf("  FFTW  forward %8.3f ms  inverse %8.3f ms\n", median(cpu_forward), median(cpu_inverse));
+  std::printf("  CPU   forward %8.3f ms  inverse %8.3f ms\n", median(cpu_forward), median(cpu_inverse));
   if (test.has_timestamps) {
     const Timing gpu = time_gpu(test, fft, real_input, grid);
     std::printf("  GPU   forward %8.3f ms  inverse %8.3f ms\n", gpu.forward, gpu.inverse);
@@ -199,15 +207,12 @@ int main(int argc, char **argv) {
     if (sizes.empty()) {
       sizes.assign(fft_util::GRID_SIZES.begin(), fft_util::GRID_SIZES.end());
     }
-    const char *base_path = SDL_GetBasePath();
-    fft_util::init_fftw3f({}, std::filesystem::path(base_path ? base_path : "") / fft_util::wisdom_file_name());
-
     const TestDevice test = create_device();
     bool passed = true;
     for (const int ngrid : sizes) {
       check_errors(test.context, "Not enough GPU memory for this grid size.", [&] { passed &= test_grid(test, ngrid); });
     }
-    std::printf(passed ? "All grids match FFTW.\n" : "Some grids do not match FFTW.\n");
+    std::printf(passed ? "All grids match the CPU.\n" : "Some grids do not match the CPU.\n");
     return passed ? EXIT_SUCCESS : EXIT_FAILURE;
   } catch (const std::exception &e) {
     std::fprintf(stderr, "%s\n", e.what());

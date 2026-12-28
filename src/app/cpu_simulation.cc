@@ -51,7 +51,6 @@ void CPUSimulation::update(const SimulationControls &controls, WebGPURenderer &r
 
 SimulationStatus CPUSimulation::status() const {
   SimulationStatus status = this->current;
-  status.preparing = this->worker.measuring_fft_plans();
   status.finished = this->worker.finished();
   return status;
 }

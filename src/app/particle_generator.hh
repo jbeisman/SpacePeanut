@@ -5,6 +5,7 @@
 #include <array>
 #include <atomic>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -43,6 +44,7 @@ private:
   };
   void join_cancelled(bool wait);
 
+  std::timed_mutex generation_mutex;
   std::unique_ptr<Job> current;
   std::vector<std::unique_ptr<Job>> cancelled;
 };

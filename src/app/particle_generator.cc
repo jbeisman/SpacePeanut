@@ -1,5 +1,4 @@
 #include "particle_generator.hh"
-#include "fftw3f_util.hh"
 #include "particle_mesh_system.hh"
 
 #include <chrono>
@@ -21,13 +20,12 @@ ParticleGenerator::~ParticleGenerator() {
 void ParticleGenerator::start(const ParticleRequest &request) {
   this->cancel();
   this->current = std::make_unique<Job>();
-  this->current->thread = std::thread([job = this->current.get(), request] {
+  this->current->thread = std::thread([this, job = this->current.get(), request] {
     try {
-      std::unique_lock lock(fft_util::planner_mutex(), std::defer_lock);
+      std::unique_lock lock(this->generation_mutex, std::defer_lock);
       while (!job->cancelled && !lock.try_lock_for(CANCEL_POLL_INTERVAL)) {
       }
       if (!job->cancelled) {
-        fft_util::init_threads();
         generate_particles(job->particles.positions, job->particles.velocities, request.count, request.ngrid,
                            request.grid_length, request.time_scale, request.options, job->cancelled);
       }

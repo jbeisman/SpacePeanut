@@ -92,7 +92,6 @@ public:
   RateCounter frame_rate;
   RateCounter step_rate;
   std::string error_message;
-  bool measuring_fft_plans{false};
 
 private:
   void selectSimulation();

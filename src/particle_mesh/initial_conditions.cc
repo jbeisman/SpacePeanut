@@ -1,5 +1,5 @@
 #include "initial_conditions.hh"
-#include "fftw3f_allocator.hh"
+#include "fft_util.hh"
 #include "lambdaCDM.hh"
 #include "parallel_utils.hh"
 #include <algorithm>
@@ -7,7 +7,6 @@
 #include <complex>
 #include <cstddef>
 #include <cstdlib>
-#include <fftw3.h>
 #include <limits>
 #include <memory>
 #include <numbers>
@@ -165,23 +164,9 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
     throw std::invalid_argument("Zel'dovich needs a cubic number of particles.");
   }
 
-  std::vector<float, fftwf_allocator<float>> psi(nreal);
-  std::vector<std::complex<float>, fftwf_allocator<std::complex<float>>> work(ncomplex);
+  std::vector<float> psi(nreal);
+  std::vector<std::complex<float>> work(ncomplex);
   std::vector<std::complex<float>> delta(ncomplex);
-
-  char *wisdom = fftwf_export_wisdom_to_string();
-  fftwf_forget_wisdom();
-  const std::unique_ptr<fftwf_plan_s, decltype(&fftwf_destroy_plan)> plan(fftwf_plan_dft_c2r_3d(
-      n, n, n, reinterpret_cast<fftwf_complex *>(work.data()), psi.data(),
-      FFTW_ESTIMATE), &fftwf_destroy_plan);
-  fftwf_forget_wisdom();
-  if (wisdom) {
-    fftwf_import_wisdom_from_string(wisdom);
-    std::free(wisdom);
-  }
-  if (!plan) {
-    throw std::runtime_error("Failed to initialize FFTW displacement plan.");
-  }
 
   const double k_fundamental = 2.0 * std::numbers::pi / box_length;
   const double volume = std::pow(static_cast<double>(box_length), 3);
@@ -229,7 +214,7 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
         }
       }
     }
-    fftwf_execute(plan.get());
+    fft_util::inverse_in_place(n, work.data(), psi.data());
     for (std::size_t p = 0; p < nreal; ++p) {
       if (p % CANCEL_CHECK_INTERVAL == 0 && is_cancelled(cancelled)) return;
       pVel[p][axis] = psi[p];

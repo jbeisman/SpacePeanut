@@ -38,12 +38,7 @@ if(NOT SP_IN_TRY_COMPILE)
       set(SP_OSX_ARCH x86_64)
     endif()
     string(CONCAT SP_EXTRA
-      "set(VCPKG_OSX_ARCHITECTURES ${SP_OSX_ARCH})\n"
-      "if(PORT STREQUAL \"fftw3\")\n"
-      "  string(APPEND VCPKG_C_FLAGS \" -I${OpenMP_ROOT}/include\")\n"
-      "  set(VCPKG_LINKER_FLAGS \"-L${OpenMP_ROOT}/lib\")\n"
-      "  set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DCMAKE_POLICY_DEFAULT_CMP0074=NEW \"-DOpenMP_ROOT=${OpenMP_ROOT}\")\n"
-      "endif()\n")
+      "set(VCPKG_OSX_ARCHITECTURES ${SP_OSX_ARCH})\n")
   else()
     set(SP_TRIPLET ${SP_ARCH}-linux-native)
     set(SP_SYSTEM Linux)
@@ -73,19 +68,6 @@ if(NOT SP_IN_TRY_COMPILE)
 
   set(SP_OVERLAY "${CMAKE_BINARY_DIR}/vcpkg-overlay")
 
-  file(REMOVE_RECURSE "${SP_OVERLAY}/ports/fftw3")
-  file(MAKE_DIRECTORY "${SP_OVERLAY}")
-  execute_process(COMMAND "${SP_GIT}" -C "${SP_VCPKG_ROOT}" archive "${SP_VCPKG_COMMIT}" ports/fftw3
-                  COMMAND tar -x -C "${SP_OVERLAY}"
-                  COMMAND_ERROR_IS_FATAL ANY)
-  file(READ "${SP_OVERLAY}/ports/fftw3/vcpkg.json" SP_FFTW_MANIFEST)
-  string(REPLACE "(linux | android) & arm" "(linux | android | osx) & arm"
-         SP_FFTW_PATCHED "${SP_FFTW_MANIFEST}")
-  if(CMAKE_HOST_APPLE AND SP_ARCH STREQUAL "arm64" AND SP_FFTW_PATCHED STREQUAL SP_FFTW_MANIFEST)
-    message(FATAL_ERROR "Could not enable NEON in the vcpkg fftw3 port")
-  endif()
-  file(WRITE "${SP_OVERLAY}/ports/fftw3/vcpkg.json" "${SP_FFTW_PATCHED}")
-
   file(WRITE "${SP_OVERLAY}/triplets/${SP_TRIPLET}.cmake"
     "set(VCPKG_TARGET_ARCHITECTURE ${SP_ARCH})\n"
     "set(VCPKG_CRT_LINKAGE dynamic)\n"
@@ -95,7 +77,6 @@ if(NOT SP_IN_TRY_COMPILE)
     "set(VCPKG_CXX_FLAGS \"-march=native\")\n"
     "${SP_EXTRA}")
 
-  set(VCPKG_OVERLAY_PORTS "${SP_OVERLAY}/ports" CACHE STRING "")
   set(VCPKG_OVERLAY_TRIPLETS "${SP_OVERLAY}/triplets" CACHE STRING "")
   set(VCPKG_TARGET_TRIPLET ${SP_TRIPLET} CACHE STRING "")
   set(VCPKG_HOST_TRIPLET ${SP_TRIPLET} CACHE STRING "")

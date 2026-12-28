@@ -30,12 +30,8 @@ if (USE_OPENMP)
   add_compile_definitions (USE_OPENMP)
 endif()
 
-# Location of user-provided CMake modules
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-
 # Find external libraries
 find_package(glm REQUIRED)
-find_package(FFTWF REQUIRED)
 find_package(Dawn CONFIG REQUIRED)
 
 if (USE_OPENMP)
@@ -44,16 +40,6 @@ endif()
 
 if (USE_TBB)
     find_package(TBB REQUIRED)
-endif()
-
-# Add FFTW libraries to support threading backend 
-if (USE_TBB AND FFTWF_THREADS_LIB)
-    list(APPEND FFTWF_LIBRARIES ${FFTWF_THREADS_LIB})
-endif()
-
-if (USE_OPENMP)
-    # Order matters: the OpenMP library must link before fftw3f
-    list(PREPEND FFTWF_LIBRARIES ${FFTWF_OMP_LIB})
 endif()
 
 

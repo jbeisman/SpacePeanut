@@ -1,8 +1,8 @@
 
 #pragma once
 
+#include "graphics_backend.hh"
 #include "renderer.hh"
-#include <GL/glew.h>
 #include <glm/glm.hpp>
 #include <chrono>
 #include <cstdint>
@@ -12,16 +12,10 @@
 #include <string>
 
 #include "imgui.h"
-#include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-#include <SDL3/SDL_opengles2.h>
-#else
-#include <SDL3/SDL_opengl.h>
-#endif
 
 struct RateCounter {
   void update(bool ticked);
@@ -35,9 +29,6 @@ private:
 
 class AppState {
 public:
-  AppState();
-  ~AppState() = default;
-
   void startWorker();
 
   // Simulation and rendering control functions
@@ -68,8 +59,8 @@ public:
   int seed{1};
   std::optional<int> used_seed;
 
-  SDL_Window *window_ptr{nullptr};
-  SDL_GLContext context_ptr{nullptr};
+  std::unique_ptr<GraphicsBackend> backend;
+  std::unique_ptr<Renderer> renderer;
   ImVec4 clear_color{ImVec4(0.0f, 0.0f, 0.0f, 1.0f)};
 
   // Program controls
@@ -107,7 +98,6 @@ private:
   bool new_sim_frame{false};
 
   std::uint64_t sim_generation{0};
-  std::unique_ptr<Renderer> renderer;
   std::unique_ptr<SimulationWorker> worker;
 };
 

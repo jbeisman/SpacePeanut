@@ -1,37 +1,25 @@
 
-#include "renderer.hh"
+#include "gl_renderer.hh"
 
 #include <algorithm>
-#include <array>
-#include <bit>
-#include <cmath>
 #include <cstdint>
-#include <iostream>
+#include <fstream>
 #include <filesystem>
 #include <sstream>
 #include <stdexcept>
 
-#include <numbers>
-
 #include <SDL3/SDL.h>
+#include <glm/gtc/type_ptr.hpp>
 
-namespace {
-constexpr float SPRITE_FALLOFF = 4.0f;
-constexpr float SPRITE_RADIUS_IN_SPACINGS = 0.35f;
-constexpr float MIN_SPRITE_SIZE = 3.0f;
-constexpr float POINT_SIZE_LIMIT = 48.0f;
-}
-
-Renderer::Renderer()
-  : camera(),
-    numbods(0),
+GLRenderer::GLRenderer()
+  : numbods(0),
     numgrid(0),
     gridlen(0.0f),
     density_limits{}
 {
 }
 
-void Renderer::init(const SimulationSnapshot &snapshot) {
+void GLRenderer::init(const SimulationSnapshot &snapshot) {
   this->gl = GLResources{};
   GLResources res;
   for (int i = 0; i < 32 && glGetError() != GL_NO_ERROR; ++i) {
@@ -173,7 +161,7 @@ void Renderer::init(const SimulationSnapshot &snapshot) {
   this->gl = std::move(res);
 }
 
-DensityUniforms Renderer::get_density_uniforms(GLuint program) {
+DensityUniforms GLRenderer::get_density_uniforms(GLuint program) {
   DensityUniforms u;
   u.position_scale = glGetUniformLocation(program, "position_scale");
   u.density_texture = glGetUniformLocation(program, "densityTexture");
@@ -186,7 +174,7 @@ DensityUniforms Renderer::get_density_uniforms(GLuint program) {
   return u;
 }
 
-PointUniforms Renderer::get_point_uniforms(GLuint program) {
+PointUniforms GLRenderer::get_point_uniforms(GLuint program) {
   PointUniforms u;
   u.grid_origin = glGetUniformLocation(program, "grid_origin");
   u.grid_size = glGetUniformLocation(program, "grid_size");
@@ -199,7 +187,7 @@ PointUniforms Renderer::get_point_uniforms(GLuint program) {
   return u;
 }
 
-TonemapUniforms Renderer::get_tonemap_uniforms(GLuint program) {
+TonemapUniforms GLRenderer::get_tonemap_uniforms(GLuint program) {
   TonemapUniforms u;
   u.accum_texture = glGetUniformLocation(program, "accumTexture");
   u.color_texture = glGetUniformLocation(program, "colorMapTexture");
@@ -211,12 +199,12 @@ TonemapUniforms Renderer::get_tonemap_uniforms(GLuint program) {
   return u;
 }
 
-std::size_t Renderer::density_count() const {
+std::size_t GLRenderer::density_count() const {
   const std::size_t n = static_cast<std::size_t>(this->numgrid);
   return n * n * n;
 }
 
-bool Renderer::upload(const SimulationSnapshot &snapshot) {
+bool GLRenderer::upload(const SimulationSnapshot &snapshot) {
   if (!this->target_mapped) {
     return false;
   }
@@ -241,7 +229,7 @@ bool Renderer::upload(const SimulationSnapshot &snapshot) {
   return positions_intact && density_intact;
 }
 
-std::optional<FrameTarget> Renderer::map_frame_target() {
+std::optional<FrameTarget> GLRenderer::map_frame_target() {
   if (this->target_mapped) {
     return std::nullopt;
   }
@@ -276,14 +264,14 @@ std::optional<FrameTarget> Renderer::map_frame_target() {
                      static_cast<float *>(density), density_count};
 }
 
-void Renderer::change_color(Color::ColorType color) {
+void GLRenderer::change_color(Color::ColorType color) {
   this->color_map = getColormap(color);
   glBindTexture(GL_TEXTURE_1D, this->gl.texture_color.get());
   glTexImage1D(GL_TEXTURE_1D, 0, GL_RGB, this->color_map.size(), 0, GL_RGB,
                  GL_FLOAT, this->color_map.data());
 }
 
-void Renderer::resize_accumulation(int width, int height) {
+void GLRenderer::resize_accumulation(int width, int height) {
   if (width == this->accum_width && height == this->accum_height) {
     return;
   }
@@ -307,7 +295,7 @@ void Renderer::resize_accumulation(int width, int height) {
   this->accum_height = height;
 }
 
-void Renderer::update_camera(int width, int height) {
+void GLRenderer::update_camera(int width, int height) {
   const float aspect_ratio = static_cast<float>(width) / static_cast<float>(height);
 
   glBindBuffer(GL_UNIFORM_BUFFER, this->gl.UBO.get());
@@ -318,25 +306,9 @@ void Renderer::update_camera(int width, int height) {
   glBindBuffer(GL_UNIFORM_BUFFER, 0);
 }
 
-SpriteShape Renderer::sprite_shape(bool soft) const {
-  const float spacing = this->gridlen / std::cbrt(static_cast<float>(this->numbods));
-  const float columns = static_cast<float>(this->numbods) / (this->gridlen * this->gridlen);
-  const float radius = SPRITE_RADIUS_IN_SPACINGS * spacing;
-
-  if (!soft) {
-    const float mean_column = columns * 4.0f * radius * radius;
-    return {radius, 0.0f, 1.0f, 1.0f, mean_column, mean_column};
-  }
-
-  const float area = std::numbers::pi_v<float> * radius * radius *
-                     (1.0f - std::exp(-SPRITE_FALLOFF)) / SPRITE_FALLOFF;
-  return {radius, SPRITE_FALLOFF, MIN_SPRITE_SIZE, this->max_point_size, 1.0f,
-          columns * area};
-}
-
-void Renderer::accumulate_particles(int height, const GLProgram &program,
-                                    const DensityUniforms &u,
-                                    const SpriteShape &shape) {
+void GLRenderer::accumulate_particles(int height, const GLProgram &program,
+                                      const DensityUniforms &u,
+                                      const SpriteShape &shape) {
   glUseProgram(program.get());
   glUniform1f(u.position_scale, this->gridlen);
   glUniform1f(u.sprite_radius, shape.radius);
@@ -359,7 +331,7 @@ void Renderer::accumulate_particles(int height, const GLProgram &program,
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void Renderer::tonemap(const DisplaySettings &settings, float mean_column) {
+void GLRenderer::tonemap(const DisplaySettings &settings, float mean_column) {
   const DensityLimits &limits = this->density_limits;
   const float density_min = settings.log_scale ? limits.log_min : limits.linear_min;
   const float density_max = settings.log_scale ? limits.log_max : limits.linear_max;
@@ -385,10 +357,11 @@ void Renderer::tonemap(const DisplaySettings &settings, float mean_column) {
   glBindVertexArray(0);
 }
 
-void Renderer::display_glow(int width, int height,
-                            const DisplaySettings &settings) {
+void GLRenderer::display_glow(int width, int height,
+                              const DisplaySettings &settings) {
   this->resize_accumulation(width, height);
-  const SpriteShape shape = this->sprite_shape(settings.soft);
+  const SpriteShape shape = sprite_shape(
+      settings.soft, this->gridlen, this->numbods, this->max_point_size);
 
   glDisable(GL_DEPTH_TEST);
   this->accumulate_particles(
@@ -399,7 +372,7 @@ void Renderer::display_glow(int width, int height,
   glEnable(GL_DEPTH_TEST);
 }
 
-void Renderer::display_points(const DisplaySettings &settings) {
+void GLRenderer::display_points(const DisplaySettings &settings) {
   const DensityLimits &limits = this->density_limits;
   const float density_min = settings.log_scale ? limits.log_min : limits.linear_min;
   const float density_max = settings.log_scale ? limits.log_max : limits.linear_max;
@@ -427,7 +400,7 @@ void Renderer::display_points(const DisplaySettings &settings) {
   glEnable(GL_BLEND);
 }
 
-void Renderer::display(int width, int height, const DisplaySettings &settings) {
+void GLRenderer::display(int width, int height, const DisplaySettings &settings) {
   if (width <= 0 || height <= 0) {
     return;
   }
@@ -441,7 +414,7 @@ void Renderer::display(int width, int height, const DisplaySettings &settings) {
   this->display_triad();
 }
 
-GLShader Renderer::compile_shader(GLenum type, const char *path) {
+GLShader GLRenderer::compile_shader(GLenum type, const char *path) {
   std::ifstream file(path);
   if (!file.is_open()) {
     throw std::runtime_error("Failed to open shader file: " + std::string(path));
@@ -467,8 +440,8 @@ GLShader Renderer::compile_shader(GLenum type, const char *path) {
   return shader;
 }
 
-GLProgram Renderer::create_shader_program(const char *vertexPath,
-                                          const char *fragmentPath) {
+GLProgram GLRenderer::create_shader_program(const char *vertexPath,
+                                            const char *fragmentPath) {
   GLShader vs = compile_shader(GL_VERTEX_SHADER, vertexPath);
   GLShader fs = compile_shader(GL_FRAGMENT_SHADER, fragmentPath);
 

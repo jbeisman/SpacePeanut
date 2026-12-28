@@ -1,9 +1,11 @@
 
-#include "renderer.hh"
+#include "gl_renderer.hh"
 
 #include <SDL3/SDL.h>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
-void Renderer::generate_triad(GLResources &res, float GMAX) {
+void GLRenderer::generate_triad(GLResources &res, float GMAX) {
 
 	// Generate and store view matrix for triad viewport
   this->triad_view_matrix = glm::translate(glm::mat4(1.0f), glm::vec3(0, 0, -0.2f * GMAX));
@@ -57,7 +59,7 @@ void Renderer::generate_triad(GLResources &res, float GMAX) {
 }
 
 
-void Renderer::display_triad() {
+void GLRenderer::display_triad() {
   
   // Small viewport in corner
   const int size = static_cast<int>(

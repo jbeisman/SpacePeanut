@@ -9,6 +9,7 @@
 #include "particle_sort.hh"
 #include "private_grids.hh"
 #include <array>
+#include <atomic>
 #include <vector>
 
 struct StepFactors {
@@ -23,7 +24,7 @@ StepFactors compute_step_factors(float dt, double time);
 void generate_particles(std::vector<std::array<float, 3>> &positions,
                         std::vector<std::array<float, 3>> &velocities,
                         int count, int ngrid, float grid_length, float time_scale,
-                        const InitOptions &options);
+                        const InitOptions &options, const std::atomic<bool> &cancelled);
 
 class ParticleMeshSystem {
 public:

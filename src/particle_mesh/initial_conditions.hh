@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -23,4 +24,5 @@ int max_particle_count(std::size_t budget_bytes, int ngrid);
 void initialize_particles(std::vector<std::array<float, 3>> &pPos,
                           std::vector<std::array<float, 3>> &pVel,
                           const float box_length, const float a,
-                          const InitOptions &options);
+                          const InitOptions &options,
+                          const std::atomic<bool> *cancelled = nullptr);

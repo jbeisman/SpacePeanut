@@ -19,8 +19,8 @@ namespace {
 std::filesystem::path wisdom_file;
 }
 
-std::mutex &fft_util::planner_mutex() {
-  static std::mutex mutex;
+std::timed_mutex &fft_util::planner_mutex() {
+  static std::timed_mutex mutex;
   return mutex;
 }
 

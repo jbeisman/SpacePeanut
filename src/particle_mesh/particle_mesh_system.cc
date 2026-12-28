@@ -29,11 +29,16 @@ StepFactors compute_step_factors(const float dt, const double time) {
 void generate_particles(std::vector<std::array<float, 3>> &positions,
                         std::vector<std::array<float, 3>> &velocities,
                         const int count, const int ngrid, const float grid_length,
-                        const float time_scale, const InitOptions &options) {
+                        const float time_scale, const InitOptions &options,
+                        const std::atomic<bool> &cancelled) {
   positions.resize(count);
+  if (cancelled) return;
   velocities.resize(count);
-  initialize_particles(positions, velocities, grid_length, time_scale, options);
+  if (cancelled) return;
+  initialize_particles(positions, velocities, grid_length, time_scale, options, &cancelled);
+  if (cancelled) return;
   enforce_periodic_boundary_conditions(grid_length, positions);
+  if (cancelled) return;
   std::vector<std::array<float, 3>> accelerations;
   SortBuffers buffers;
   sort_particles_by_cell(grid_length, ngrid, positions, velocities, accelerations, buffers);

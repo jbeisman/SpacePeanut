@@ -2,11 +2,16 @@
 #include "fftw3f_util.hh"
 #include "particle_mesh_system.hh"
 
+#include <chrono>
 #include <exception>
 #include <mutex>
 #include <new>
 #include <stdexcept>
 #include <utility>
+
+namespace {
+constexpr std::chrono::milliseconds CANCEL_POLL_INTERVAL{10};
+}
 
 ParticleGenerator::~ParticleGenerator() {
   this->cancel();
@@ -18,11 +23,13 @@ void ParticleGenerator::start(const ParticleRequest &request) {
   this->current = std::make_unique<Job>();
   this->current->thread = std::thread([job = this->current.get(), request] {
     try {
-      const std::lock_guard lock(fft_util::planner_mutex());
+      std::unique_lock lock(fft_util::planner_mutex(), std::defer_lock);
+      while (!job->cancelled && !lock.try_lock_for(CANCEL_POLL_INTERVAL)) {
+      }
       if (!job->cancelled) {
         fft_util::init_threads();
         generate_particles(job->particles.positions, job->particles.velocities, request.count, request.ngrid,
-                           request.grid_length, request.time_scale, request.options);
+                           request.grid_length, request.time_scale, request.options, job->cancelled);
       }
     } catch (const std::bad_alloc &) {
       job->error = "Not enough memory to create this many particles.";

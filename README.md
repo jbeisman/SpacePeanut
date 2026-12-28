@@ -4,6 +4,12 @@ SpacePeanut is a toy cosmology simulator that runs in real time on a laptop. It 
 
 The simulation can run on the CPU, using OpenMP or TBB, or on the GPU, using WebGPU compute shaders. It is drawn with WebGPU through [Dawn](https://dawn.googlesource.com/dawn), with a Dear ImGui interface on top of SDL3.
 
+![A cube of particles collapsing from a smooth haze into a web of filaments and clusters over 13 billion years](media/evolution_light.avif)
+
+*A box 36 Mpc/h wide (comoving), from redshift 50 to today.*
+
+![Six stages of the simulation, from a smooth cube at redshift 50 to a web of dark filaments with bright clusters today](media/evolution_stages.webp)
+
 ## Features
 - CPU or GPU compute, chosen in the app
 - Zel'dovich or uniform random initial conditions, reproducible from a seed
@@ -51,16 +57,7 @@ The particle-mesh method computes gravity on a grid instead of between pairs of 
 4. Takes the gradient of the potential to get the acceleration on the grid.
 5. Interpolates the acceleration back to the particles with the same cloud-in-cell weighting.
 
-The universe expands according to a flat ΛCDM model with Ωm = 0.3158, ΩΛ = 0.6842 and H₀ = 70 km/s/Mpc. The Zel'dovich initial conditions use a BBKS power spectrum with nₛ = 0.965 and σ₈ = 0.811.
-
-## Tests
-Every build includes three programs in `build/<preset>/bin/` that check the GPU code against the CPU: `webgpu_fft_test`, `webgpu_physics_test` and `webgpu_simulation_test`.
-
-## Screenshots
-
-![A screenshot of the program in action 1](media/simulation1.png)
-
-![A screenshot of the program in action 2](media/simulation2.png)
+The universe expands according to a flat ΛCDM model with Ωm = 0.3158, ΩΛ = 0.6842 and H₀ = 70 km/s/Mpc. Distances are comoving, meaning they expand with the universe, so the box stays the same size while matter clumps inside it. The Zel'dovich initial conditions use a BBKS power spectrum with nₛ = 0.965 and σ₈ = 0.811.
 
 ## License
 [MIT](LICENSE)

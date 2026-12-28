@@ -11,6 +11,15 @@
 #include <array>
 #include <vector>
 
+struct StepFactors {
+  float opening_kick;
+  float drift;
+  float closing_kick;
+  float time_scale;
+};
+
+StepFactors compute_step_factors(float dt, double time, float speed);
+
 class ParticleMeshSystem {
 public:
   ParticleMeshSystem() = default;
@@ -24,6 +33,7 @@ public:
   std::vector<std::array<float, 3>> pAcc;           // particle accelerations
   std::vector<std::array<float, 3>> gAcc;           // grid acceleration
   std::vector<float, fftwf_allocator<float>> gMass; // grid mass distribution
+  bool keep_particle_order = false;
 private:
   // Calculate long-range acceleration using the PM method
   void get_acceleration(const float time_scale);

@@ -15,6 +15,17 @@ constexpr int SORT_INTERVAL = 100;
 constexpr std::size_t RESORT_MIN_BYTES = std::size_t{64} << 20;
 }
 
+StepFactors compute_step_factors(const float dt, const double time, const float speed) {
+  const float half_dt = dt / 2;
+  const float start_scale = std::exp(time);
+  const float middle_scale = std::exp(time + half_dt);
+  const float end_scale = std::exp(time + dt);
+  return {speed * half_dt / compute_H(start_scale),
+          dt / (compute_H(middle_scale) * middle_scale * middle_scale),
+          speed * half_dt / compute_H(end_scale),
+          end_scale};
+}
+
 ParticleMeshSystem::ParticleMeshSystem(const int nbods, const int ngrid,
                                        const float gridlength) {
   ParticleMeshSystem::setup_system(nbods, ngrid, gridlength);
@@ -54,32 +65,27 @@ void ParticleMeshSystem::initialize_system(const float time_scale,
 }
 
 void ParticleMeshSystem::integrate_timestep(const float dt, const double time, float speed) {
-  const float half_dt = dt / 2;
-  float time_scale = std::exp(time);
-  float const_factor = speed * half_dt / compute_H(time_scale);
+  const StepFactors factors = compute_step_factors(dt, time, speed);
 
   // Update velocity to time t + dt/2 using time t acceleration
-  update_particle(const_factor, pAcc, pVel);
+  update_particle(factors.opening_kick, pAcc, pVel);
 
   // Update position to time t + dt using time t + dt/2 velocity
-  time_scale = std::exp(time + half_dt);
-  const_factor = dt / (compute_H(time_scale) * time_scale * time_scale);
-  update_particle(const_factor, pVel, pPos);
+  update_particle(factors.drift, pVel, pPos);
 
   // Enforce periodic boundary conditions
   enforce_periodic_boundary_conditions(grid.GMAX, pPos);
 
-  if (++steps_since_sort >= SORT_INTERVAL || resort_pending) {
+  ++steps_since_sort;
+  if (!keep_particle_order && (steps_since_sort >= SORT_INTERVAL || resort_pending)) {
     sort_particles();
   }
 
   // Calculate particle accelerations at time t + dt using positions at time t + dt
-  time_scale = std::exp(time + dt);
-  get_acceleration(time_scale);
+  get_acceleration(factors.time_scale);
 
   // Update velocity to time t + dt using time t + dt acceleration
-  const_factor = speed * half_dt / compute_H(time_scale);
-  update_particle(const_factor, pAcc, pVel);
+  update_particle(factors.closing_kick, pAcc, pVel);
 }
 
 void ParticleMeshSystem::sort_particles() {

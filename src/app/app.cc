@@ -1,82 +1,29 @@
 
-// These must be included in exactly one source file
+// This must be defined in exactly one source file
 #define SDL_MAIN_USE_CALLBACKS
-#define GL_GLEXT_PROTOTYPES 1
-#define GL3_PROTOTYPES 1
 
 #include "app.hh"
 
-SDL_AppResult SDL_AppInit(void **appstate, int, char *[]) {
+SDL_AppResult SDL_AppInit(void **appstate, int, char **) {
   *appstate = new AppState;
   auto *app = static_cast<AppState *>(*appstate);
+
+  app->backend = std::make_unique<WebGPUBackend>();
 
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     SDL_Log("Couldn't initialize SDL: %s", SDL_GetError());
     return SDL_APP_FAILURE;
   }
 
-  // Decide GL+GLSL versions
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-  // GL ES 2.0 + GLSL 100 (WebGL 1.0)
-  const char *glsl_version = "#version 100";
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-#elif defined(IMGUI_IMPL_OPENGL_ES3)
-  // GL ES 3.0 + GLSL 300 es (WebGL 2.0)
-  const char *glsl_version = "#version 300 es";
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-#elif defined(__APPLE__)
-  // GL 3.2 Core + GLSL 150
-  const char *glsl_version = "#version 150";
-  SDL_GL_SetAttribute(
-      SDL_GL_CONTEXT_FLAGS,
-      SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG); // Always required on Mac
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-#else
-  // GL 3.3 Core + GLSL 330
-  const char *glsl_version = "#version 330 core";
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-#endif
-
-  // Create window with graphics context
-  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-  SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-  SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-
-  SDL_WindowFlags window_flags =
-      SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-
-  app->window_ptr = SDL_CreateWindow("SpacePeanut", 1280,
-                                     800, window_flags);
-  if (app->window_ptr == nullptr) {
-    SDL_Log("Error: SDL_CreateWindow(): %s\n", SDL_GetError());
+  if (!app->backend->create_window("SpacePeanut", 1280, 800)) {
     return SDL_APP_FAILURE;
   }
+  app->renderer = app->backend->create_renderer();
 
-  app->context_ptr = SDL_GL_CreateContext(app->window_ptr);
-
-  if (app->context_ptr == nullptr) {
-    SDL_Log("Error: SDL_GL_CreateContext(): %s\n", SDL_GetError());
-    return SDL_APP_FAILURE;
-  }
-
-  SDL_GL_MakeCurrent(app->window_ptr, app->context_ptr);
-  if (!SDL_GL_SetSwapInterval(-1) && !SDL_GL_SetSwapInterval(1)) {
-    SDL_Log("Could not enable vsync: %s", SDL_GetError());
-  }
-  SDL_SetWindowPosition(app->window_ptr, SDL_WINDOWPOS_CENTERED,
+  SDL_Window *window = app->backend->window();
+  SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED,
                         SDL_WINDOWPOS_CENTERED);
-  SDL_ShowWindow(app->window_ptr);
+  SDL_ShowWindow(window);
 
   // Setup Dear ImGui context
   IMGUI_CHECKVERSION();
@@ -104,17 +51,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int, char *[]) {
                   // documentation purpose)
 
   // Setup Platform/Renderer backends
-  ImGui_ImplSDL3_InitForOpenGL(app->window_ptr, app->context_ptr);
-  ImGui_ImplOpenGL3_Init(glsl_version);
-
-  // Initialize OpenGL extensions
-  GLenum glew_status = glewInit();
-  if (glew_status != GLEW_OK && glew_status != GLEW_ERROR_NO_GLX_DISPLAY) {
-    SDL_Log("Error: glewInit(): %s\n", glewGetErrorString(glew_status));
+  if (!app->backend->init_imgui()) {
     return SDL_APP_FAILURE;
   }
 
-  app->startWorker();
+  app->createSimulation();
 
   return SDL_APP_CONTINUE;
 }
@@ -130,7 +71,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *ev) {
   if ((ev->type == SDL_EVENT_KEY_DOWN && ev->key.key == SDLK_ESCAPE &&
        !ImGui::GetIO().WantCaptureKeyboard) ||
       (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
-       ev->window.windowID == SDL_GetWindowID(app->window_ptr)) ||
+       ev->window.windowID == SDL_GetWindowID(app->backend->window())) ||
       (ev->type == SDL_EVENT_QUIT)) {
 
     // Stop and exit
@@ -157,7 +98,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *ev) {
 
       if (!io.WantCaptureMouse) {
         int w, h;
-        SDL_GetWindowSize(app->window_ptr, &w, &h);
+        SDL_GetWindowSize(app->backend->window(), &w, &h);
         app->dragUpdate(glm::vec2(ev->motion.x, ev->motion.y), glm::vec2(w, h));
       }
     }
@@ -188,13 +129,16 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *ev) {
 SDL_AppResult SDL_AppIterate(void *appstate) {
   auto *app = static_cast<AppState *>(appstate);
 
-  if (SDL_GetWindowFlags(app->window_ptr) & SDL_WINDOW_MINIMIZED) {
+  if (SDL_GetWindowFlags(app->backend->window()) & SDL_WINDOW_MINIMIZED) {
     SDL_Delay(10);
   }
 
+  if (app->backend->device_lost() && !app->recoverGraphics()) {
+    return SDL_APP_FAILURE;
+  }
+
   // Start the Dear ImGui frame
-  ImGui_ImplOpenGL3_NewFrame();
-  ImGui_ImplSDL3_NewFrame();
+  app->backend->new_imgui_frame();
   ImGui::NewFrame();
 
   // Draw user inputs and controls
@@ -204,14 +148,11 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
   ImGui::Render();
 
   int w, h;
-  SDL_GetWindowSizeInPixels(app->window_ptr, &w, &h);
+  SDL_GetWindowSizeInPixels(app->backend->window(), &w, &h);
 
-  glViewport(0, 0, w, h);
-  glClearColor( app->clear_color.x * app->clear_color.w,
-                app->clear_color.y * app->clear_color.w,
-                app->clear_color.z * app->clear_color.w,
-                app->clear_color.w);
-  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  const ImVec4 &clear = app->clear_color;
+  app->backend->begin_frame(w, h, {clear.x * clear.w, clear.y * clear.w,
+                                   clear.z * clear.w, clear.w});
 
   if (app->execute_sim_init && !app->sim_initialized && !app->sim_initializing) {
     app->initializeSimulation();
@@ -227,26 +168,18 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     app->displaySimulation(w, h);
   }
 
-  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-  SDL_GL_SwapWindow(app->window_ptr);
+  app->backend->draw_imgui();
+  app->backend->end_frame();
   app->recordFrame();
 
   return SDL_APP_CONTINUE;
 }
 
 void SDL_AppQuit(void *appstate, SDL_AppResult) {
+  auto *app = static_cast<AppState *>(appstate);
   if (ImGui::GetCurrentContext()) {
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
+    app->backend->shutdown_imgui();
     ImGui::DestroyContext();
   }
-
-  if (appstate != NULL) {
-    auto *app = static_cast<AppState *>(appstate);
-    SDL_GLContext context = app->context_ptr;
-    SDL_Window *window = app->window_ptr;
-    delete app;
-    SDL_GL_DestroyContext(context);
-    SDL_DestroyWindow(window);
-  }
+  delete app;
 }

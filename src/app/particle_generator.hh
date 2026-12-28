@@ -1,0 +1,48 @@
+#pragma once
+
+#include "initial_conditions.hh"
+
+#include <array>
+#include <atomic>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+struct ParticleRequest {
+  int count;
+  int ngrid;
+  float grid_length;
+  float time_scale;
+  InitOptions options;
+};
+
+struct ParticleSet {
+  std::vector<std::array<float, 3>> positions;
+  std::vector<std::array<float, 3>> velocities;
+};
+
+class ParticleGenerator {
+public:
+  ParticleGenerator() = default;
+  ~ParticleGenerator();
+  ParticleGenerator(const ParticleGenerator &) = delete;
+  ParticleGenerator &operator=(const ParticleGenerator &) = delete;
+  void start(const ParticleRequest &request);
+  void cancel();
+  std::optional<ParticleSet> take();
+
+private:
+  struct Job {
+    std::thread thread;
+    std::atomic<bool> cancelled{false};
+    std::atomic<bool> done{false};
+    ParticleSet particles;
+    std::string error;
+  };
+  void join_cancelled(bool wait);
+
+  std::unique_ptr<Job> current;
+  std::vector<std::unique_ptr<Job>> cancelled;
+};

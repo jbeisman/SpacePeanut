@@ -13,6 +13,8 @@ public:
   double get_dt() const;
   void advance();
   void reverse();
+  void set_backward(bool backward);
+  bool begin_step(bool reverse_at_boundary);
   bool running_backward() const;
 private:
   double time_at(int step) const;

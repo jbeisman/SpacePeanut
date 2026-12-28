@@ -1,7 +1,16 @@
 {
   "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "dependencies": [
-    "glew",
+    {
+      "name": "dawn",
+      "default-features": false,
+      "features": [
+        { "name": "metal", "platform": "osx" },
+        { "name": "vulkan", "platform": "linux" },
+        { "name": "x11", "platform": "linux" },
+        { "name": "wayland", "platform": "linux" }
+      ]
+    },
     "glm",
     "tbb",
     { "name": "fftw3", "features": ["openmp", "threads"] },

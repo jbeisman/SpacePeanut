@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <fftw3.h>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <random>
 #include <stdexcept>
@@ -20,6 +21,11 @@ constexpr double SIGMA8 = 0.811;
 constexpr double SHAPE_GAMMA = CDM::omega_m * CDM::H0 / 100.0;
 constexpr float RANDOM_VELOCITY_LIMIT = 10000.0f;
 constexpr float JITTER_RADIUS_SPACINGS = 0.5f;
+constexpr std::size_t CANCEL_CHECK_INTERVAL = std::size_t{1} << 18;
+
+bool is_cancelled(const std::atomic<bool> *cancelled) {
+  return cancelled && cancelled->load(std::memory_order_relaxed);
+}
 
 double transfer_bbks(double k) {
   const double q = k / SHAPE_GAMMA;
@@ -132,11 +138,14 @@ int lattice_side(std::size_t nbods) {
 
 void initialize_random(std::vector<std::array<float, 3>> &Vec,
                        const float min_value, const float max_value,
-                       const std::uint32_t seed, const std::uint32_t stream) {
+                       const std::uint32_t seed, const std::uint32_t stream,
+                       const std::atomic<bool> *cancelled) {
   std::seed_seq sequence{seed, stream};
   std::mt19937 generator(sequence);
   std::uniform_real_distribution<float> distribution(min_value, max_value);
-  for (auto &elem : Vec) {
+  for (std::size_t p = 0; p < Vec.size(); ++p) {
+    if (p % CANCEL_CHECK_INTERVAL == 0 && is_cancelled(cancelled)) return;
+    auto &elem = Vec[p];
     elem[0] = distribution(generator);
     elem[1] = distribution(generator);
     elem[2] = distribution(generator);
@@ -146,7 +155,8 @@ void initialize_random(std::vector<std::array<float, 3>> &Vec,
 void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
                           std::vector<std::array<float, 3>> &pVel,
                           const float box_length, const float a,
-                          const std::uint32_t seed, const bool jitter) {
+                          const std::uint32_t seed, const bool jitter,
+                          const std::atomic<bool> *cancelled) {
   const int n = lattice_side(pPos.size());
   const int nh = n / 2 + 1;
   const std::size_t nreal = static_cast<std::size_t>(n) * n * n;
@@ -161,9 +171,9 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
 
   char *wisdom = fftwf_export_wisdom_to_string();
   fftwf_forget_wisdom();
-  fftwf_plan plan = fftwf_plan_dft_c2r_3d(
+  const std::unique_ptr<fftwf_plan_s, decltype(&fftwf_destroy_plan)> plan(fftwf_plan_dft_c2r_3d(
       n, n, n, reinterpret_cast<fftwf_complex *>(work.data()), psi.data(),
-      FFTW_ESTIMATE);
+      FFTW_ESTIMATE), &fftwf_destroy_plan);
   fftwf_forget_wisdom();
   if (wisdom) {
     fftwf_import_wisdom_from_string(wisdom);
@@ -183,6 +193,7 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
   const auto is_nyquist = [n](int k) { return 2 * std::abs(k) >= n; };
 
   for (int i = 0; i < n; ++i) {
+    if (is_cancelled(cancelled)) return;
     for (int j = 0; j < n; ++j) {
       for (int k = 0; k < nh; ++k) {
         const int kx = wave(i);
@@ -204,6 +215,7 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
 
   for (int axis = 0; axis < 3; ++axis) {
     for (int i = 0; i < n; ++i) {
+      if (is_cancelled(cancelled)) return;
       for (int j = 0; j < n; ++j) {
         for (int k = 0; k < nh; ++k) {
           const std::array<int, 3> wv = {wave(i), wave(j), k};
@@ -217,12 +229,12 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
         }
       }
     }
-    fftwf_execute(plan);
+    fftwf_execute(plan.get());
     for (std::size_t p = 0; p < nreal; ++p) {
+      if (p % CANCEL_CHECK_INTERVAL == 0 && is_cancelled(cancelled)) return;
       pVel[p][axis] = psi[p];
     }
   }
-  fftwf_destroy_plan(plan);
 
   const float velocity_factor = static_cast<float>(
       double(a) * a * compute_H(a) * growth.rate);
@@ -233,6 +245,7 @@ void initialize_zeldovich(std::vector<std::array<float, 3>> &pPos,
   std::uniform_real_distribution<float> offset(-radius, radius);
   std::size_t p = 0;
   for (int i = 0; i < n; ++i) {
+    if (is_cancelled(cancelled)) return;
     for (int j = 0; j < n; ++j) {
       for (int k = 0; k < n; ++k, ++p) {
         const std::array<int, 3> cell = {i, j, k};
@@ -282,10 +295,16 @@ std::size_t estimate_init_bytes(int particles, int ngrid) {
 int max_particle_count(std::size_t budget_bytes, int ngrid) {
   const std::size_t grid_bytes = estimate_init_bytes(0, ngrid);
   if (budget_bytes <= grid_bytes) return 0;
-  const std::size_t per_particle = estimate_init_bytes(1, 0);
-  const int limit = static_cast<int>(std::min<std::size_t>(
-      (budget_bytes - grid_bytes) / per_particle,
-      std::numeric_limits<int>::max()));
+  return largest_lattice_count((budget_bytes - grid_bytes) / estimate_init_bytes(1, 0));
+}
+
+std::size_t estimate_generation_bytes(int particles) {
+  constexpr std::size_t BYTES_PER_PARTICLE = 4 * 12 + 4;
+  return static_cast<std::size_t>(std::max(particles, 0)) * BYTES_PER_PARTICLE;
+}
+
+int largest_lattice_count(std::size_t count_limit) {
+  const int limit = static_cast<int>(std::min<std::size_t>(count_limit, std::numeric_limits<int>::max()));
   const auto cube = [](int s) { return static_cast<long long>(s) * s * s; };
   int side = static_cast<int>(std::cbrt(static_cast<double>(limit)));
   while (cube(side + 1) <= limit) ++side;
@@ -297,14 +316,16 @@ int max_particle_count(std::size_t budget_bytes, int ngrid) {
 void initialize_particles(std::vector<std::array<float, 3>> &pPos,
                           std::vector<std::array<float, 3>> &pVel,
                           const float box_length, const float a,
-                          const InitOptions &options) {
+                          const InitOptions &options,
+                          const std::atomic<bool> *cancelled) {
   if (options.method == InitMethod::Zeldovich) {
     initialize_zeldovich(pPos, pVel, box_length, a, options.seed,
-                         options.add_noise);
+                         options.add_noise, cancelled);
     return;
   }
-  initialize_random(pPos, 0.0f, box_length, options.seed, 0);
+  initialize_random(pPos, 0.0f, box_length, options.seed, 0, cancelled);
   initialize_random(pVel, -RANDOM_VELOCITY_LIMIT, RANDOM_VELOCITY_LIMIT,
-                    options.seed, 1);
+                    options.seed, 1, cancelled);
+  if (is_cancelled(cancelled)) return;
   mult_vec3(pVel, a * a);
 }

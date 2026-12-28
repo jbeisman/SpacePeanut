@@ -13,11 +13,9 @@ public:
   void update_zoom(float scroll_offset);
   glm::mat4x4 get_view_matrix() const;
   glm::mat4x4 get_projection_matrix(float aspect_ratio) const;
-  glm::mat4x4 get_model_matrix() const;
   void set_camera_view(glm::vec3 eye);
   void update_view_matrix();
   glm::vec3 get_cam_pos() const;
-  glm::vec3 get_up_vec() const;
   glm::vec3 get_LookAt() const;
   glm::vec3 get_view_direction() const;
   glm::vec3 get_right_vec() const;

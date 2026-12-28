@@ -1,58 +1,19 @@
 #pragma once
 
-#include "simulator.hh"
+#include "simulation.hh"
 
-#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
-#include <vector>
-
-struct DensityLimits {
-  float log_min;
-  float log_max;
-  float linear_min;
-  float linear_max;
-};
-
-struct SimulationParams {
-  double redshift;
-  int nsteps;
-  int nbods;
-  int ngrid;
-  float gmax;
-  InitOptions init_options;
-};
 
 std::size_t memory_budget_bytes();
 std::size_t system_ram_bytes();
-
-using PackedPosition = std::array<std::uint16_t, 4>;
-
-struct SimulationSnapshot {
-  std::uint64_t generation{0};
-  std::vector<PackedPosition> positions;
-  std::vector<float> density;
-  DensityLimits limits{};
-  double redshift{0.0};
-  bool backward{false};
-  bool at_start{false};
-  bool at_end{false};
-  int ngrid{0};
-  float gridlen{0.0f};
-};
-
-struct FrameTarget {
-  PackedPosition *positions;
-  std::size_t position_count;
-  float *density;
-  std::size_t density_count;
-};
 
 struct SimulationError {
   std::uint64_t generation;
@@ -68,13 +29,13 @@ public:
 
   std::uint64_t initialize(const SimulationParams &params);
   std::uint64_t reset();
-  void set_controls(bool running, float evolution_speed, bool reverse_time);
+  void set_controls(bool running, bool reverse_time);
   void set_backward(bool backward);
   void provide_frame_target(std::uint64_t generation, const FrameTarget &target);
   std::optional<SimulationError> take_error();
   std::optional<SimulationSnapshot> take_snapshot(std::uint64_t generation);
   bool measuring_fft_plans() const;
-  bool finished();
+  bool finished() const;
 
 private:
   struct PendingTarget {
@@ -96,7 +57,7 @@ private:
   std::atomic<bool> measuring_fft{false};
   std::unique_ptr<ParticleMeshSimulator> simulator;
 
-  std::mutex mutex;
+  mutable std::mutex mutex;
   std::condition_variable cv;
   std::uint64_t generation{0};
   std::optional<SimulationParams> pending_init;
@@ -104,7 +65,6 @@ private:
   bool stop{false};
   bool initializing{false};
   bool running{false};
-  float evolution_speed{1.0f};
   bool reverse_time{false};
   std::optional<bool> pending_backward;
   bool at_boundary{false};

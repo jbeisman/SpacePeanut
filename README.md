@@ -1,45 +1,61 @@
-## SpacePeanut
+# SpacePeanut
 
-SpacePeanut is a toy cosmology simulator with an Imgui UI and an OpenGL renderer, built on top of SDL3. Shared-memory CPU parallelism utilizing either TBB or OpenMP is used to allow real-time visualization of simulations containing millions of particles on common laptops.
+SpacePeanut is a toy cosmology simulator that runs in real time on a laptop. It follows millions of particles as gravity pulls a nearly uniform early universe into the filaments, clusters and voids of the cosmic web, from redshift 50 to today.
 
-## Features:
-- Arcball camera
-- Input and control UI
-- Zel'dovich (with optional noise added to the lattice) or uniform random initial conditions, reproducible from a seed
-- Built-in renderer that uses grid mass density to color particles
-- Dynamic color palette
+The simulation can run on the CPU, using OpenMP or TBB, or on the GPU, using WebGPU compute shaders. It is drawn with WebGPU through [Dawn](https://dawn.googlesource.com/dawn), with a Dear ImGui interface on top of SDL3.
 
+![A cube of particles collapsing from a smooth haze into a web of filaments and clusters over 13 billion years](media/evolution_light.avif "16,003,008 particles, 128³ grid, 36 Mpc/h grid length")
 
-## Particle-mesh method
-The particle-mesh computational technique allows efficient simulation of gravitational forces in a system of many interacting particles. The primary feature of this method is extremely fast calculation of long-range forces. However, the method neglects to represent short range forces (on the scale of the grid resolution). The method can be broken down into 4 coherent steps:
+![Six stages of the simulation, from a smooth cube at redshift 50 to a web of dark filaments with bright clusters today](media/evolution_stages.webp "32,768,000 particles, 256³ grid, 36 Mpc/h grid length")
 
-1. Transfer particle mass to the grid. The cloud-in-cell method is used here for particle<->grid transfer.
-2. Calculate grid gravitational potential by solving Poisson's equation. Periodic boundary conditions mean we can use the Discrete Fourier Transform to solve.
-3. Calculate grid force by taking the gradient of potential.
-4. Interpolate grid force onto the particles using the cloud-in-cell method.
+## Features
+- CPU or GPU compute, chosen in the app
+- Zel'dovich or uniform random initial conditions, reproducible from a seed
+- Forward and backward playback
+- Glow rendering with soft particles and adjustable exposure
+- Particles colored by local density, with five color palettes and an optional log scale
+- Grids from 32³ to 512³, with particle counts limited by available memory
 
-## Building
-This project uses CMake and git. GLEW, GLM, TBB and FFTW3 are built with [vcpkg](https://github.com/microsoft/vcpkg). The first configure clones it into `~/.cache/spacepeanut/vcpkg`, or uses `$VCPKG_ROOT`, and needs network access. If Ninja is missing, vcpkg downloads it. On macOS it also runs `brew install libomp pkgconf`.
+## Requirements
+- macOS or Linux
+- Git, CMake 3.25 or newer, and a C++20 compiler
+- macOS: [Homebrew](https://brew.sh), which the build uses to install `libomp` and `pkgconf`
+- Linux: a working Vulkan driver, and the [packages SDL needs](https://github.com/libsdl-org/SDL/blob/main/docs/README-linux.md) to build with X11 or Wayland support
 
-CMake presets are set, so the build is best invoked with one of the following combinations of Release or Debug builds and OpenMP or TBB backends:
+## Quick start
 ```
+git clone https://github.com/jbeisman/SpacePeanut.git
+cd SpacePeanut
 cmake --workflow --preset rel-omp
-cmake --workflow --preset rel-tbb
-cmake --workflow --preset dbg-omp
-cmake --workflow --preset dbg-tbb
-```
-
-Everything is built under `build/`. The program and its shaders are in `build/<preset>/bin/`, for example:
-```
 ./build/rel-omp/bin/spacepeanut
 ```
-The third-party libraries in `build/deps/` are shared by all presets.
 
-The build also measures FFTW plans for the current thread count and saves them in `build/<preset>/bin/`. If the app starts with a thread count that has no saved plans, it measures them once in the background. If the build step can't finish measuring, for example because the machine runs out of memory, it prints a warning and the build carries on. Pass `-DSP_GENERATE_FFT_WISDOM=OFF` to skip the FFTW plan build step.
+The first build needs network access and takes a while, because it downloads and compiles Dawn, FFTW and the other dependencies with [vcpkg](https://github.com/microsoft/vcpkg). It uses `$VCPKG_ROOT` if that is set, and otherwise clones vcpkg into `~/.cache/spacepeanut/vcpkg`.
 
-## Screenshots
+| Preset | Build type | CPU threading |
+|---|---|---|
+| `rel-omp` | Release | OpenMP |
+| `rel-tbb` | Release | TBB |
+| `dbg-omp` | Debug | OpenMP |
+| `dbg-tbb` | Debug | TBB |
 
-![A screenshot of the program in action 1](media/simulation1.png)
+The build also measures the fastest FFTW plans for your machine. To skip this, run `cmake --preset rel-omp -DSP_GENERATE_FFT_WISDOM=OFF` before the workflow command, and the app will measure them the first time it starts.
 
-![A screenshot of the program in action 2](media/simulation2.png)
+## Using it
+Press the play button to create a universe and run it, or INITIALIZE to look at the starting state first. Drag to rotate the view, scroll to zoom, and press Escape to quit. To change the inputs of an existing simulation, press RESET and start again.
 
+A good rule of thumb for creating good-looking cosmic webs is to use 2 to 8 times as many particles as grid cells, and to set the grid length close to 1/4 of the grid resolution. Other configurations can be just as interesting, so experiment!
+
+## How it works
+The particle-mesh method computes gravity on a grid instead of between pairs of particles. This makes long-range forces very fast to calculate, but smooths out forces at scales near the grid spacing. Each step:
+
+1. Moves the particles with a time-reversible leapfrog (kick-drift-kick) integrator.
+2. Spreads their mass onto the grid with cloud-in-cell weighting.
+3. Solves Poisson's equation for the gravitational potential, using a Fourier transform and periodic boundaries.
+4. Takes the gradient of the potential to get the acceleration on the grid.
+5. Interpolates the acceleration back to the particles with the same cloud-in-cell weighting.
+
+The universe expands according to a flat ΛCDM model with Ωm = 0.3158, ΩΛ = 0.6842 and H₀ = 70 km/s/Mpc. Distances are comoving, meaning they expand with the universe, so the box stays the same size while matter clumps inside it. The Zel'dovich initial conditions use a BBKS power spectrum with nₛ = 0.965 and σ₈ = 0.811.
+
+## License
+[MIT](LICENSE)

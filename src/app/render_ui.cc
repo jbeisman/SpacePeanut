@@ -1,9 +1,10 @@
 
 #include "app.hh"
 #include "fftw3f_util.hh"
+#include "simulation_worker.hh"
 #include <algorithm>
+#include <limits>
 #include <string>
-#include <numbers>
 
 void renderUI(AppState* app) {
 
@@ -25,17 +26,24 @@ void renderUI(AppState* app) {
 
       ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.4f);
 
+      const GPUMemoryLimits gpu_limits = app->backend->gpu_memory_limits();
+      int compute = app->gpu_compute ? 1 : 0;
+      if (ImGui::Combo("Compute", &compute, "CPU\0GPU\0")) app->gpu_compute = compute == 1;
+      ImGui::SetItemTooltip("Where the simulation runs. Applied when you initialize.");
+
       if (ImGui::Combo("Initial conditions", &app->init_selector, init_items, IM_ARRAYSIZE(init_items))) {
         app->init_method = init_values[app->init_selector];
       }
 
       if (app->init_method == InitMethod::Zeldovich) {
         ImGui::Checkbox("Add noise", &app->zeldovich_noise);
+        ImGui::SetItemTooltip("Hide the regular lattice pattern in the starting positions");
       }
 
       if (ImGui::Checkbox("Fixed seed", &app->use_seed) && app->use_seed && app->used_seed) {
         app->seed = *app->used_seed;
       }
+      ImGui::SetItemTooltip("Use the same seed each time to get the same starting state");
       ImGui::SameLine();
       ImGui::BeginDisabled(!app->use_seed);
       ImGui::SetNextItemWidth(std::max(ImGui::GetWindowWidth() * 0.4f - (ImGui::GetCursorPosX() - ImGui::GetCursorStartPos().x), ImGui::GetFontSize() * 4.0f));
@@ -71,7 +79,8 @@ void renderUI(AppState* app) {
       };
 
       const std::size_t budget = memory_budget_bytes();
-      const int max_count = max_particle_count(budget, app->ngrid);
+      const int max_count = app->gpu_compute ? max_gpu_particle_count(gpu_limits, budget, app->ngrid)
+                                             : max_particle_count(budget, app->ngrid);
       int &requested = app->init_method == InitMethod::Zeldovich ? app->nbods_lattice : app->nbods;
       if (requested < 1) requested = 4096000;
       if (max_count > 0 && particle_count(requested, InitMethod::Zeldovich) > max_count) {
@@ -100,7 +109,17 @@ void renderUI(AppState* app) {
         }
       }
 
-      if (const std::size_t ram = system_ram_bytes(); ram > 0) {
+      if (app->gpu_compute) {
+        const std::string problem = gpu_memory_problem(gpu_limits, budget, chosen, app->ngrid);
+        const ImVec4 color = problem.empty() ? ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled) : ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
+        const std::string needed = gigabytes(gpu_simulation_bytes(chosen, app->ngrid));
+        if (gpu_limits.total_bytes == std::numeric_limits<std::uint64_t>::max()) {
+          ImGui::TextColored(color, "GPU memory: ~%s", needed.c_str());
+        } else {
+          ImGui::TextColored(color, "GPU memory: ~%s of %s allowed", needed.c_str(), gigabytes(gpu_limits.total_bytes).c_str());
+        }
+        if (!problem.empty()) ImGui::SetItemTooltip("%s", problem.c_str());
+      } else if (const std::size_t ram = system_ram_bytes(); ram > 0) {
         constexpr double GB = 1024.0 * 1024.0 * 1024.0;
         const std::size_t needed = estimate_init_bytes(chosen, app->ngrid);
         const ImVec4 color = needed > budget ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f)
@@ -110,10 +129,12 @@ void renderUI(AppState* app) {
       }
 
       ImGui::InputFloat("Grid length", &app->gmax, 0.0f, 0.0f, "%.7g");
+      ImGui::SetItemTooltip("Side of the simulated box, in Mpc/h");
       if (!(app->gmax > 0.0f)) app->gmax = 36.0f;
       if (app->gmax > 1.0e6f) app->gmax = 1.0e6f;
 
       ImGui::InputInt("Number of timesteps", &app->nsteps, 0, 0);
+      ImGui::SetItemTooltip("Steps between redshift %g and today", app->rshift);
       if (app->nsteps < 1) app->nsteps = 1000;
 
       ImGui::PopItemWidth();
@@ -214,10 +235,7 @@ void renderUI(AppState* app) {
       }
 
       ImGui::Checkbox("Cyclical time", &app->reverse_time);
-
-      ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.33f);
-      ImGui::SliderFloat("Gravity boost", &app->evolution_speed, 1.0f, 2.0f * std::numbers::pi_v<float>, "Value: %.2f");
-      ImGui::PopItemWidth();
+      ImGui::SetItemTooltip("Loop time by reversing direction at end of time series");
 
     ImGui::SeparatorText("RUNTIME OUTPUT");
 

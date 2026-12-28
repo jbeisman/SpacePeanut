@@ -1,8 +1,9 @@
 
 #pragma once
 
-#include "renderer.hh"
-#include <GL/glew.h>
+#include "simulation.hh"
+#include "webgpu_backend.hh"
+#include "webgpu_renderer.hh"
 #include <glm/glm.hpp>
 #include <chrono>
 #include <cstdint>
@@ -12,16 +13,10 @@
 #include <string>
 
 #include "imgui.h"
-#include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-#include <SDL3/SDL_opengles2.h>
-#else
-#include <SDL3/SDL_opengl.h>
-#endif
 
 struct RateCounter {
   void update(bool ticked);
@@ -35,14 +30,12 @@ private:
 
 class AppState {
 public:
-  AppState();
-  ~AppState() = default;
-
-  void startWorker();
+  void createSimulation();
 
   // Simulation and rendering control functions
   void initializeSimulation();
   void pollSimulation();
+  bool recoverGraphics();
   void displaySimulation(int width, int height);
   void resetSimulation();
   void runSimulation(bool backward);
@@ -67,9 +60,10 @@ public:
   bool use_seed{false};
   int seed{1};
   std::optional<int> used_seed;
+  bool gpu_compute{false};
 
-  SDL_Window *window_ptr{nullptr};
-  SDL_GLContext context_ptr{nullptr};
+  std::unique_ptr<WebGPUBackend> backend;
+  std::unique_ptr<WebGPURenderer> renderer;
   ImVec4 clear_color{ImVec4(0.0f, 0.0f, 0.0f, 1.0f)};
 
   // Program controls
@@ -80,7 +74,6 @@ public:
   bool mouse_dragging{false};
   bool change_color_palette{true};
   bool reverse_time{false};
-  float evolution_speed{1.0f};
 
   // Display controls
   Color::ColorType color{Color::ColorType::BlueOrange};
@@ -102,13 +95,12 @@ public:
   bool measuring_fft_plans{false};
 
 private:
+  void selectSimulation();
   void handleSimulationError(const std::string &message);
 
-  bool new_sim_frame{false};
-
-  std::uint64_t sim_generation{0};
-  std::unique_ptr<Renderer> renderer;
-  std::unique_ptr<SimulationWorker> worker;
+  std::unique_ptr<Simulation> cpu_simulation;
+  std::unique_ptr<Simulation> gpu_simulation;
+  Simulation *simulation{nullptr};
 };
 
 void renderUI(AppState* app);

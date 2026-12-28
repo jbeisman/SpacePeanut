@@ -4,15 +4,18 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <mutex>
 
 
 ParticleMeshSimulator::ParticleMeshSimulator(const std::filesystem::path &fft_wisdom_file,
                                              const std::filesystem::path &bundled_fft_wisdom_file) {
+  const std::lock_guard lock(fft_util::planner_mutex());
   fft_util::init_fftw3f(fft_wisdom_file, bundled_fft_wisdom_file);
   this->pm_system = std::make_unique<ParticleMeshSystem>();
 }
 
 ParticleMeshSimulator::~ParticleMeshSimulator() {
+  const std::lock_guard lock(fft_util::planner_mutex());
   this->pm_system.reset();
   fft_util::cleanup_fftw3f();
 }
@@ -23,6 +26,7 @@ void ParticleMeshSimulator::initialize_simulation(const double redshift,
                                                   const int ngrid,
                                                   const float gridlength,
                                                   const InitOptions &options) {
+  const std::lock_guard lock(fft_util::planner_mutex());
   this->pm_system->setup_system(particle_count(nbods, options.method), ngrid,
                                 gridlength);
   this->space_time.setup_time(redshift, ntimesteps);
@@ -30,22 +34,18 @@ void ParticleMeshSimulator::initialize_simulation(const double redshift,
       this->space_time.get_time_scale(), options);
 }
 
-bool ParticleMeshSimulator::advance_single_timestep(float evolution_speed, bool reverse_time) {
+bool ParticleMeshSimulator::advance_single_timestep(bool reverse_time) {
 
-  if (this->space_time.at_boundary()) {
-    if (!reverse_time) return false;
-    this->space_time.reverse();
-    if (this->space_time.at_boundary()) return false;
-  }
+  if (!this->space_time.begin_step(reverse_time)) return false;
 
   this->pm_system->integrate_timestep(static_cast<float>(this->space_time.get_dt()),
-                                      this->space_time.get_time_current(), evolution_speed);
+                                      this->space_time.get_time_current());
   this->space_time.advance();
   return true;
 }
 
 void ParticleMeshSimulator::set_backward(bool backward) {
-  if (backward != this->running_backward()) this->space_time.reverse();
+  this->space_time.set_backward(backward);
 }
 
 bool ParticleMeshSimulator::running_backward() const {

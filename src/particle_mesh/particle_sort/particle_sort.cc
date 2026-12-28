@@ -38,8 +38,9 @@ void sort_particles_by_cell(const float GMAX, const int NGRID,
   buf.range_total.resize(nchunks + 1);
   buf.pos.resize(n);
   buf.vel.resize(n);
-  buf.acc.resize(n);
+  buf.acc.resize(pAcc.size());
 
+  const bool sort_acc = !pAcc.empty();
   uint32_t *const key = buf.key.data();
   uint32_t *const hist = buf.hist.data();
   uint32_t *const range_total = buf.range_total.data();
@@ -96,7 +97,7 @@ void sort_particles_by_cell(const float GMAX, const int NGRID,
       const uint32_t d = h[key[p]]++;
       buf.pos[d] = pPos[p];
       buf.vel[d] = pVel[p];
-      buf.acc[d] = pAcc[p];
+      if (sort_acc) buf.acc[d] = pAcc[p];
     }
   });
 

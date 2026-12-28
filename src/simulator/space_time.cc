@@ -29,3 +29,12 @@ double SpaceTime::get_dt() const {
 void SpaceTime::advance() { this->step += this->direction; }
 void SpaceTime::reverse() { this->direction = -this->direction; }
 bool SpaceTime::running_backward() const { return this->direction < 0; }
+
+void SpaceTime::set_backward(bool backward) { this->direction = backward ? -1 : 1; }
+
+bool SpaceTime::begin_step(bool reverse_at_boundary) {
+  if (!this->at_boundary()) return true;
+  if (!reverse_at_boundary) return false;
+  this->reverse();
+  return !this->at_boundary();
+}

@@ -34,10 +34,9 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 # Find external libraries
-find_package(GLEW REQUIRED)
-find_package(OpenGL REQUIRED)
 find_package(glm REQUIRED)
 find_package(FFTWF REQUIRED)
+find_package(Dawn CONFIG REQUIRED)
 
 if (USE_OPENMP)
     find_package(OpenMP REQUIRED)

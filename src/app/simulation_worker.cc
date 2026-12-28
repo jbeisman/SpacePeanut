@@ -1,8 +1,10 @@
 #include "simulation_worker.hh"
+#include "gpu_memory.hh"
 #include "parallel_utils.hh"
 #include "fftw3f_util.hh"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <bit>
 #include <cmath>
@@ -13,6 +15,7 @@
 #include <new>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <SDL3/SDL.h>
 
@@ -35,13 +38,6 @@ std::filesystem::path app_dir() {
 std::filesystem::path in_dir(const std::filesystem::path &dir,
                              const std::filesystem::path &name) {
   return dir.empty() ? std::filesystem::path() : dir / name;
-}
-
-std::string gigabytes(std::size_t bytes) {
-  char text[32];
-  std::snprintf(text, sizeof(text), "%.1f GB",
-                static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
-  return text;
 }
 
 bool file_exists(const std::filesystem::path &path) {
@@ -138,7 +134,7 @@ bool SimulationWorker::measuring_fft_plans() const {
   return this->measuring_fft;
 }
 
-bool SimulationWorker::finished() {
+bool SimulationWorker::finished() const {
   std::lock_guard lock(this->mutex);
   return this->at_boundary;
 }
@@ -232,15 +228,12 @@ std::uint64_t SimulationWorker::reset() {
   return ++this->generation;
 }
 
-void SimulationWorker::set_controls(bool running, float evolution_speed,
-                                    bool reverse_time) {
+void SimulationWorker::set_controls(bool running, bool reverse_time) {
   std::lock_guard lock(this->mutex);
-  if (this->running == running && this->evolution_speed == evolution_speed &&
-      this->reverse_time == reverse_time) {
+  if (this->running == running && this->reverse_time == reverse_time) {
     return;
   }
   this->running = running;
-  this->evolution_speed = evolution_speed;
   this->reverse_time = reverse_time;
   this->at_boundary = false;
   this->cv.notify_all();
@@ -451,7 +444,6 @@ void SimulationWorker::run() {
     }
 
     const std::uint64_t gen = this->sim_generation;
-    const float speed = this->evolution_speed;
     const bool reverse = this->reverse_time;
     const std::optional<bool> backward = std::exchange(this->pending_backward, std::nullopt);
     lock.unlock();
@@ -460,7 +452,7 @@ void SimulationWorker::run() {
     std::optional<std::string> failure = capture_failure(
         "Ran out of memory while running the simulation.", [&] {
           if (backward) this->simulator->set_backward(*backward);
-          advanced = this->simulator->advance_single_timestep(speed, reverse);
+          advanced = this->simulator->advance_single_timestep(reverse);
           this->fill_metadata(this->back, gen);
         });
 
@@ -470,8 +462,7 @@ void SimulationWorker::run() {
     } else if (gen == this->generation) {
       if (advanced) {
         this->stepped = true;
-      } else if (this->evolution_speed == speed && this->reverse_time == reverse &&
-                 !this->pending_backward) {
+      } else if (this->reverse_time == reverse && !this->pending_backward) {
         this->at_boundary = true;
       }
     }

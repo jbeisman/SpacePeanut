@@ -215,6 +215,12 @@ int compute_grid_mass_distribution(
                               grids);
 }
 
+float compute_potential_factor(const GridConst &grid, const float time_scale) {
+  float kfac = G() / time_scale;
+  kfac /= std::numbers::pi_v<float> * std::numbers::pi_v<float> * 4.0f / (grid.GMAX * grid.GMAX);
+  return kfac;
+}
+
 void compute_grid_potential(
     const GridConst &grid, const fft_util::Plans *fft_plans,
     const float time_scale,
@@ -227,8 +233,7 @@ void compute_grid_potential(
   fftwf_execute(fft_plans->r2c_plan);
 
   // Compute potential field by solving Poisson's equation in Fourier space
-  float kfac = G() / time_scale;
-  kfac /= std::numbers::pi_v<float> * std::numbers::pi_v<float> * 4.0f / (grid.GMAX * grid.GMAX);
+  const float kfac = compute_potential_factor(grid, time_scale);
   auto *fM = reinterpret_cast<fftwf_complex *>(fMass.data());
   parallel_for_chunks(static_cast<std::size_t>(NG) * NG,
                       [NG, NGH, kfac, fM](std::size_t b, std::size_t e) {

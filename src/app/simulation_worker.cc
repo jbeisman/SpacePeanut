@@ -222,6 +222,7 @@ std::uint64_t SimulationWorker::reset() {
   this->release_target(lock);
   this->pending_init.reset();
   this->pending_reset = true;
+  this->pending_backward.reset();
   this->running = false;
   this->front_fresh = false;
   this->front = {};
@@ -241,6 +242,13 @@ void SimulationWorker::set_controls(bool running, float evolution_speed,
   this->running = running;
   this->evolution_speed = evolution_speed;
   this->reverse_time = reverse_time;
+  this->at_boundary = false;
+  this->cv.notify_all();
+}
+
+void SimulationWorker::set_backward(bool backward) {
+  std::lock_guard lock(this->mutex);
+  this->pending_backward = backward;
   this->at_boundary = false;
   this->cv.notify_all();
 }
@@ -268,6 +276,7 @@ std::optional<SimulationSnapshot> SimulationWorker::take_snapshot(
   }
   std::optional<SimulationSnapshot> snapshot =
       std::exchange(this->front, SimulationSnapshot{});
+  snapshot->backward = this->pending_backward.value_or(snapshot->backward);
   this->front_fresh = false;
   this->cv.notify_all();
   return snapshot;
@@ -322,6 +331,8 @@ void SimulationWorker::fill_metadata(SimulationSnapshot &snapshot,
   snapshot.limits = compute_density_limits(this->simulator->get_mass_density_ref());
   snapshot.redshift = this->simulator->get_redshift();
   snapshot.backward = this->simulator->running_backward();
+  snapshot.at_start = this->simulator->at_start();
+  snapshot.at_end = this->simulator->at_end();
   snapshot.ngrid = this->sim_ngrid;
   snapshot.gridlen = this->sim_gridlen;
 }
@@ -442,11 +453,13 @@ void SimulationWorker::run() {
     const std::uint64_t gen = this->sim_generation;
     const float speed = this->evolution_speed;
     const bool reverse = this->reverse_time;
+    const std::optional<bool> backward = std::exchange(this->pending_backward, std::nullopt);
     lock.unlock();
 
     bool advanced = false;
     std::optional<std::string> failure = capture_failure(
         "Ran out of memory while running the simulation.", [&] {
+          if (backward) this->simulator->set_backward(*backward);
           advanced = this->simulator->advance_single_timestep(speed, reverse);
           this->fill_metadata(this->back, gen);
         });
@@ -457,7 +470,8 @@ void SimulationWorker::run() {
     } else if (gen == this->generation) {
       if (advanced) {
         this->stepped = true;
-      } else if (this->evolution_speed == speed && this->reverse_time == reverse) {
+      } else if (this->evolution_speed == speed && this->reverse_time == reverse &&
+                 !this->pending_backward) {
         this->at_boundary = true;
       }
     }

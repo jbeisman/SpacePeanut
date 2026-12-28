@@ -45,6 +45,7 @@ public:
   void pollSimulation();
   void displaySimulation(float aspect_ratio);
   void resetSimulation();
+  void runSimulation(bool backward);
   void changeColors();
   void recordFrame();
 
@@ -94,6 +95,8 @@ public:
   // Simulation redshift for output display
   double current_redshift{0.0};
   bool running_backward{false};
+  bool at_start{false};
+  bool at_end{false};
   RateCounter frame_rate;
   RateCounter step_rate;
   std::string error_message;

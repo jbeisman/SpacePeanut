@@ -7,6 +7,8 @@ public:
   double get_time_current() const;
   double get_time_scale() const;
   double get_redshift_current() const;
+  bool at_start() const;
+  bool at_end() const;
   bool at_boundary() const;
   double get_dt() const;
   void advance();

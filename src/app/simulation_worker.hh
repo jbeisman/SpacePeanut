@@ -41,6 +41,8 @@ struct SimulationSnapshot {
   DensityLimits limits{};
   double redshift{0.0};
   bool backward{false};
+  bool at_start{false};
+  bool at_end{false};
   int ngrid{0};
   float gridlen{0.0f};
 };
@@ -67,6 +69,7 @@ public:
   std::uint64_t initialize(const SimulationParams &params);
   std::uint64_t reset();
   void set_controls(bool running, float evolution_speed, bool reverse_time);
+  void set_backward(bool backward);
   void provide_frame_target(std::uint64_t generation, const FrameTarget &target);
   std::optional<SimulationError> take_error();
   std::optional<SimulationSnapshot> take_snapshot(std::uint64_t generation);
@@ -103,6 +106,7 @@ private:
   bool running{false};
   float evolution_speed{1.0f};
   bool reverse_time{false};
+  std::optional<bool> pending_backward;
   bool at_boundary{false};
   bool sim_ready{false};
   std::uint64_t sim_generation{0};

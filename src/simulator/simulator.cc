@@ -44,9 +44,16 @@ bool ParticleMeshSimulator::advance_single_timestep(float evolution_speed, bool 
   return true;
 }
 
+void ParticleMeshSimulator::set_backward(bool backward) {
+  if (backward != this->running_backward()) this->space_time.reverse();
+}
+
 bool ParticleMeshSimulator::running_backward() const {
   return this->space_time.running_backward();
 }
+
+bool ParticleMeshSimulator::at_start() const { return this->space_time.at_start(); }
+bool ParticleMeshSimulator::at_end() const { return this->space_time.at_end(); }
 
 std::array<float, 3>*
 ParticleMeshSimulator::get_positions() {

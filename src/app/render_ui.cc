@@ -141,41 +141,65 @@ void renderUI(AppState* app) {
 
     ImGui::SeparatorText("SIMULATION CONTROLS");
 
-      if (ImGui::Button("INITIALIZE")) {
-        app->execute_sim_init = true;
-      }
-      ImGui::SameLine();
+      const ImVec2 button_size(ImGui::CalcTextSize("INITIALIZE").x + 2.0f * ImGui::GetStyle().FramePadding.x, 0.0f);
+      const auto button = [button_size](const char *label, bool enabled, const char *tooltip, const char *disabled_tooltip = nullptr) {
+        ImGui::BeginDisabled(!enabled);
+        const bool pressed = ImGui::Button(label, button_size);
+        ImGui::EndDisabled();
+        if (const char *text = enabled ? tooltip : disabled_tooltip) ImGui::SetItemTooltip("%s", text);
+        return pressed;
+      };
 
-      if (ImGui::Button("START")) {
-        app->pause_state = false;
-        app->execute_sim_init = true;
-      }
-      ImGui::SameLine();
-
-      if (ImGui::Button("PAUSE")) {
-        app->pause_state = true;
-      }
-      ImGui::SameLine();
-
-      if (ImGui::Button("RESET")) {
-        if (app->sim_initialized || app->sim_initializing) {
-          app->resetSimulation();
+      const auto playback_button = [&button](const char *id, int direction, bool enabled, bool active, const char *tooltip) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(active ? ImGuiCol_ButtonActive : ImGuiCol_Button));
+        const bool pressed = button(id, enabled, tooltip);
+        ImGui::PopStyleColor();
+        const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
+        const float x = (low.x + high.x) * 0.5f, y = (low.y + high.y) * 0.5f;
+        const float r = ImGui::GetFontSize() * 0.4f, d = r * direction;
+        const ImU32 color = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+        ImDrawList *draw = ImGui::GetWindowDrawList();
+        if (direction != 0) {
+          draw->AddTriangleFilled(ImVec2(x + d, y), ImVec2(x - d, y + d), ImVec2(x - d, y - d), color);
+        } else {
+          draw->AddRectFilled(ImVec2(x - r, y - r), ImVec2(x - r * 0.3f, y + r), color);
+          draw->AddRectFilled(ImVec2(x + r * 0.3f, y - r), ImVec2(x + r, y + r), color);
         }
+        return pressed;
+      };
+
+      const bool has_sim = app->sim_initialized || app->sim_initializing;
+      if (button("INITIALIZE", !has_sim, "Create the starting state without running", "Reset first to reinitialize")) {
+        app->execute_sim_init = true;
       }
       ImGui::SameLine();
-
-      if (ImGui::Button("QUIT")) {
+      if (button("RESET", has_sim, "Clear the simulation")) app->resetSimulation();
+      ImGui::SameLine();
+      if (button("QUIT", true, nullptr)) {
         SDL_Event sdl_quit;
         sdl_quit.type = SDL_EVENT_QUIT;
         SDL_PushEvent(&sdl_quit);
       }
+      ImGui::Spacing();
 
-      ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.33f);
-      ImGui::SliderFloat("System evolution boost", &app->evolution_speed, 1.0f, 2.0f * std::numbers::pi_v<float>, "Value: %.2f");
-      ImGui::PopItemWidth();
+      const bool can_run_backward = app->sim_initialized && (!app->at_start || app->reverse_time);
+      const bool can_run_forward = !app->sim_initialized || !app->at_end || app->reverse_time;
+      const bool running = !app->pause_state && (app->running_backward ? can_run_backward : can_run_forward);
+      if (playback_button("##backward", -1, can_run_backward, running && app->running_backward, "Run backward")) {
+        app->runSimulation(true);
+      }
+      ImGui::SameLine();
+      if (playback_button("##pause", 0, running, false, "Pause")) app->pause_state = true;
+      ImGui::SameLine();
+      if (playback_button("##forward", 1, can_run_forward, running && !app->running_backward, "Run forward")) {
+        app->runSimulation(false);
+      }
 
       ImGui::Checkbox("Cyclical time", &app->reverse_time);
-      ImGui::Text("Time running %s", app->running_backward ? "backward" : "forward");
+
+      ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.33f);
+      ImGui::SliderFloat("Gravity boost", &app->evolution_speed, 1.0f, 2.0f * std::numbers::pi_v<float>, "Value: %.2f");
+      ImGui::PopItemWidth();
 
     ImGui::SeparatorText("RUNTIME OUTPUT");
 

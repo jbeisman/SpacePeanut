@@ -47,6 +47,8 @@ void AppState::pollSimulation() {
 		}
 		this->current_redshift = snapshot->redshift;
 		this->running_backward = snapshot->backward;
+		this->at_start = snapshot->at_start;
+		this->at_end = snapshot->at_end;
 		if (const std::optional<FrameTarget> target = this->renderer->map_frame_target()) {
 			this->worker->provide_frame_target(this->sim_generation, *target);
 		}
@@ -104,6 +106,13 @@ void AppState::resetSimulation() {
 	this->sim_initializing = false;
 	this->change_color_palette = true;
 	this->sim_generation = this->worker->reset();
+}
+
+void AppState::runSimulation(bool backward) {
+	this->pause_state = false;
+	this->execute_sim_init = true;
+	this->running_backward = backward;
+	this->worker->set_backward(backward);
 }
 
 void AppState::changeColors() {

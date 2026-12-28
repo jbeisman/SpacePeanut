@@ -18,10 +18,9 @@ double SpaceTime::get_time_current() const { return this->time_at(this->step); }
 double SpaceTime::get_time_scale() const { return std::exp(this->get_time_current()); }
 double SpaceTime::get_redshift_current() const { return 1.0 / this->get_time_scale() - 1.0; }
 
-bool SpaceTime::at_boundary() const {
-  const int next = this->step + this->direction;
-  return next < 0 || next > this->nsteps;
-}
+bool SpaceTime::at_start() const { return this->step <= 0; }
+bool SpaceTime::at_end() const { return this->step >= this->nsteps; }
+bool SpaceTime::at_boundary() const { return this->running_backward() ? this->at_start() : this->at_end(); }
 
 double SpaceTime::get_dt() const {
   return this->time_at(this->step + this->direction) - this->time_at(this->step);

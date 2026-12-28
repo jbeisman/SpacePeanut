@@ -17,7 +17,10 @@ public:
                              const float gridlength,
                              const InitOptions &options);
   bool advance_single_timestep(float evolution_speed, bool reverse_time);
+  void set_backward(bool backward);
   bool running_backward() const;
+  bool at_start() const;
+  bool at_end() const;
   std::array<float, 3>* get_positions();
   float* get_mass_density();
   std::vector<float, fftwf_allocator<float>>& get_mass_density_ref();

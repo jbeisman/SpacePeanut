@@ -43,7 +43,7 @@ public:
   // Simulation and rendering control functions
   void initializeSimulation();
   void pollSimulation();
-  void displaySimulation(float aspect_ratio);
+  void displaySimulation(int width, int height);
   void resetSimulation();
   void runSimulation(bool backward);
   void changeColors();
@@ -70,7 +70,7 @@ public:
 
   SDL_Window *window_ptr{nullptr};
   SDL_GLContext context_ptr{nullptr};
-  ImVec4 clear_color{ImVec4(0.45f, 0.55f, 0.60f, 1.00f)};
+  ImVec4 clear_color{ImVec4(0.0f, 0.0f, 0.0f, 1.0f)};
 
   // Program controls
   bool sim_initialized{false};
@@ -84,8 +84,7 @@ public:
 
   // Display controls
   Color::ColorType color{Color::ColorType::Magma};
-  float clip_factor{1.0f};
-  bool log_scale{true};
+  DisplaySettings display;
 
   // Imgui combo box selectors
   int ngrid_selector{1};

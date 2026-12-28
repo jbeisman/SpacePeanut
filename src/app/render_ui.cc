@@ -122,22 +122,40 @@ void renderUI(AppState* app) {
 
       ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.4f);
 
-      ImGui::ColorEdit3("Background color", (float*)&app->clear_color);
-
       if (ImGui::Combo("Color palette", &app->color_selector, color_items, IM_ARRAYSIZE(color_items))) {
         app->color = color_values[app->color_selector];
         app->change_color_palette = true;
       }
 
+      ImGui::Checkbox("Glow", &app->display.glow);
+      ImGui::SetItemTooltip("Add particles together so dense regions shine");
+      ImGui::SameLine();
+      ImGui::BeginDisabled(!app->display.glow);
+      ImGui::Checkbox("Soft", &app->display.soft);
+      ImGui::EndDisabled();
+      ImGui::SetItemTooltip("%s", app->display.glow ? "Blur each particle (slower)" : "Turn on Glow to use soft particles");
+
+      ImGui::BeginDisabled(!app->display.glow);
+      ImGui::SliderFloat("Exposure", &app->display.exposure, 0.05f, 50.0f, "%.2f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+      ImGui::EndDisabled();
+
       ImGui::PopItemWidth();
 
-      ImGui::Checkbox("Log color scale", &app->log_scale);
-      ImGui::BeginDisabled(app->log_scale);
-      ImGui::PushItemWidth(ImGui::GetWindowWidth() * 0.4f);
-      ImGui::SliderFloat("Mass Clipping", &app->clip_factor, 0.000001f, 100.0f, "Value: %.6f", ImGuiSliderFlags_Logarithmic);
-      ImGui::PopItemWidth();
-      ImGui::EndDisabled();
-      if (app->log_scale) app->clip_factor = 1.0f;
+      ImGui::Checkbox("Log color scale", &app->display.log_scale);
+      ImGui::SameLine(0.0f, ImGui::GetFontSize());
+      if (ImGui::ColorButton("##background", app->clear_color, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoTooltip)) {
+        ImGui::OpenPopup("background_picker");
+      }
+      ImGui::SetItemTooltip("Change the background color");
+      ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+      ImGui::TextUnformatted("Background");
+      if (ImGui::BeginPopup("background_picker")) {
+        if (ImGui::Button("Black")) app->clear_color = ImVec4(0.0f, 0.0f, 0.0f, 1.0f);
+        ImGui::SameLine();
+        if (ImGui::Button("White")) app->clear_color = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+        ImGui::ColorPicker3("##picker", &app->clear_color.x, ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoInputs);
+        ImGui::EndPopup();
+      }
 
     ImGui::SeparatorText("SIMULATION CONTROLS");
 

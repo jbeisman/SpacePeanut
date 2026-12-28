@@ -95,8 +95,12 @@ void AppState::handleSimulationError(const std::string &message) {
 	this->error_message = message;
 }
 
-void AppState::displaySimulation(float aspect_ratio) {
-	this->renderer->display(aspect_ratio, this->clip_factor, this->log_scale);
+void AppState::displaySimulation(int width, int height) {
+	try {
+		this->renderer->display(width, height, this->display);
+	} catch (const std::exception &e) {
+		this->handleSimulationError(e.what());
+	}
 }
 
 void AppState::resetSimulation() {

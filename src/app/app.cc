@@ -205,7 +205,6 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 
   int w, h;
   SDL_GetWindowSizeInPixels(app->window_ptr, &w, &h);
-  float aspect_ratio = static_cast<float>(w) / static_cast<float>(h);
 
   glViewport(0, 0, w, h);
   glClearColor( app->clear_color.x * app->clear_color.w,
@@ -225,7 +224,7 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
   }
 
   if (app->sim_initialized) {
-    app->displaySimulation(aspect_ratio);
+    app->displaySimulation(w, h);
   }
 
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

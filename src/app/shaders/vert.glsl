@@ -1,4 +1,3 @@
-// vertex shader for simulation point data
 #version 330 core
 
 layout(location = 0) in vec3 aPos;
@@ -8,11 +7,22 @@ layout(std140) uniform UBO {
     mat4 projection;
 };
 
+uniform sampler3D densityTexture;
 uniform float position_scale;
+uniform float sprite_radius;
+uniform float viewport_height;
+uniform float min_point_size;
+uniform float max_point_size;
+uniform float max_weight;
 
-out vec3 vPos;
+flat out float vWeight;
+flat out float vDensity;
 
 void main() {
-    vPos = aPos * position_scale;
-    gl_Position = projection * view * vec4(vPos, 1.0);
+    gl_Position = projection * view * vec4(aPos * position_scale, 1.0);
+    float diameter = sprite_radius * projection[1][1] * viewport_height / max(gl_Position.w, 0.0001);
+    gl_PointSize = clamp(diameter, min_point_size, max_point_size);
+    float coverage = diameter / gl_PointSize;
+    vWeight = min(coverage * coverage, max_weight);
+    vDensity = textureLod(densityTexture, aPos.zyx, 0.0).r;
 }

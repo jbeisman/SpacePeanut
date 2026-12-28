@@ -17,12 +17,12 @@ std::vector<glm::vec3> getColormap(Color::ColorType type) {
     break;
   case Color::ColorType::Magma:
     // Magma-like gradient
-    color_map.push_back(glm::vec3(0.996f, 0.992f, 0.812f)); // Light Yellow
-    color_map.push_back(glm::vec3(0.992f, 0.707f, 0.268f)); // Light Orange
-    color_map.push_back(glm::vec3(0.819f, 0.376f, 0.247f)); // Orange
-    color_map.push_back(glm::vec3(0.505f, 0.170f, 0.463f)); // Purple
-    color_map.push_back(glm::vec3(0.086f, 0.071f, 0.301f)); // Dark Blue
     color_map.push_back(glm::vec3(0.000f, 0.000f, 0.000f)); // Black
+    color_map.push_back(glm::vec3(0.086f, 0.071f, 0.301f)); // Dark Blue
+    color_map.push_back(glm::vec3(0.505f, 0.170f, 0.463f)); // Purple
+    color_map.push_back(glm::vec3(0.819f, 0.376f, 0.247f)); // Orange
+    color_map.push_back(glm::vec3(0.992f, 0.707f, 0.268f)); // Light Orange
+    color_map.push_back(glm::vec3(0.996f, 0.992f, 0.812f)); // Light Yellow
     break;
   case Color::ColorType::Plasma:
     // Plasma-like colormap
@@ -44,8 +44,8 @@ std::vector<glm::vec3> getColormap(Color::ColorType type) {
     break;
   case Color::ColorType::BlueOrange:
     // Simple two-tone gradient
-    color_map.push_back(glm::vec3(0.976f, 0.612f, 0.188f)); // Orange
     color_map.push_back(glm::vec3(0.0f, 0.5f, 1.0f));       // Light Blue
+    color_map.push_back(glm::vec3(0.976f, 0.612f, 0.188f)); // Orange
     break;
   default:
     // Return an empty vector for an unrecognized type

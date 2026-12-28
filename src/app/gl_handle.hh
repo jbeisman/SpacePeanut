@@ -35,6 +35,7 @@ namespace gl_detail {
 inline void delete_buffer(GLuint id) { glDeleteBuffers(1, &id); }
 inline void delete_vertex_array(GLuint id) { glDeleteVertexArrays(1, &id); }
 inline void delete_texture(GLuint id) { glDeleteTextures(1, &id); }
+inline void delete_framebuffer(GLuint id) { glDeleteFramebuffers(1, &id); }
 inline void delete_shader(GLuint id) { glDeleteShader(id); }
 inline void delete_program(GLuint id) { glDeleteProgram(id); }
 }
@@ -42,6 +43,7 @@ inline void delete_program(GLuint id) { glDeleteProgram(id); }
 using GLBuffer = GLHandle<gl_detail::delete_buffer>;
 using GLVertexArray = GLHandle<gl_detail::delete_vertex_array>;
 using GLTexture = GLHandle<gl_detail::delete_texture>;
+using GLFramebuffer = GLHandle<gl_detail::delete_framebuffer>;
 using GLShader = GLHandle<gl_detail::delete_shader>;
 using GLProgram = GLHandle<gl_detail::delete_program>;
 
@@ -61,4 +63,10 @@ inline GLTexture make_gl_texture() {
   GLuint id = 0;
   glGenTextures(1, &id);
   return GLTexture(id);
+}
+
+inline GLFramebuffer make_gl_framebuffer() {
+  GLuint id = 0;
+  glGenFramebuffers(1, &id);
+  return GLFramebuffer(id);
 }

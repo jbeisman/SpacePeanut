@@ -1,5 +1,5 @@
 #include "cpu_simulation.hh"
-#include "renderer.hh"
+#include "webgpu_renderer.hh"
 
 #include <optional>
 #include <stdexcept>
@@ -21,7 +21,7 @@ void CPUSimulation::set_backward(bool backward) {
   this->worker.set_backward(backward);
 }
 
-void CPUSimulation::update(const SimulationControls &controls, Renderer &renderer) {
+void CPUSimulation::update(const SimulationControls &controls, WebGPURenderer &renderer) {
   this->current.new_frame = false;
   if (const auto error = this->worker.take_error(); error && error->generation == this->generation) {
     throw std::runtime_error(error->message);

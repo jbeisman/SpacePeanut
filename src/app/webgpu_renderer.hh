@@ -1,13 +1,23 @@
 #pragma once
 
-#include "renderer.hh"
+#include "camera.hh"
+#include "color_palette.hh"
+#include "simulation.hh"
 #include "sprite_shape.hh"
 #include "webgpu_context.hh"
 #include "webgpu_timer.hh"
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
+
+struct DisplaySettings {
+  bool glow{true};
+  bool soft{false};
+  bool log_scale{true};
+  float exposure{50.0f};
+};
 
 struct MappedBuffer {
   wgpu::Buffer buffer;
@@ -55,20 +65,23 @@ struct WebGPUResources {
 
 enum class SoftDraw { Triangles, PointsAndTriangles, Points };
 
-class WebGPURenderer final : public Renderer {
+class WebGPURenderer {
 public:
   explicit WebGPURenderer(WebGPUContext &context);
-  void init(const SimulationSnapshot &snapshot) override;
+  void init(const SimulationSnapshot &snapshot);
   void attach(const WebGPUFrameSource &source);
   void particles_changed() { this->image_ready = false; }
-  void clear() override;
+  void clear();
   const wgpu::Buffer &limits_buffer() const { return this->gpu.limits; }
-  bool upload(const SimulationSnapshot &snapshot) override;
-  std::optional<FrameTarget> map_frame_target() override;
-  void change_color(Color::ColorType color) override;
-  void display(int width, int height, const DisplaySettings &settings) override;
+  bool upload(const SimulationSnapshot &snapshot);
+  std::optional<FrameTarget> map_frame_target();
+  void change_color(Color::ColorType color);
+  void display(int width, int height, const DisplaySettings &settings);
+
+  Camera camera;
 
 private:
+  void reset_camera();
   void create_scene_buffers(WebGPUResources &res);
   void create_buffers(WebGPUResources &res, const SimulationSnapshot &snapshot);
   void create_pipelines(WebGPUResources &res);

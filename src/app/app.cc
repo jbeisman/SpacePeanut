@@ -3,52 +3,12 @@
 #define SDL_MAIN_USE_CALLBACKS
 
 #include "app.hh"
-#include "gl_backend.hh"
 
-#ifdef SP_WEBGPU
-#include "webgpu_backend.hh"
-#endif
-
-#include <string_view>
-
-namespace {
-std::unique_ptr<GraphicsBackend> create_backend(int argc, char *argv[]) {
-  constexpr std::string_view RENDERER_OPTION = "--renderer=";
-  std::string_view name = "opengl";
-  for (int i = 1; i < argc; ++i) {
-    const std::string_view argument = argv[i];
-    if (argument.starts_with(RENDERER_OPTION)) {
-      name = argument.substr(RENDERER_OPTION.size());
-    } else if (argument.starts_with("--")) {
-      SDL_Log("Unknown option %s. Usage: spacepeanut [--renderer=opengl|webgpu]", argv[i]);
-      return nullptr;
-    }
-  }
-
-  if (name == "opengl") {
-    return std::make_unique<GLBackend>();
-  }
-  if (name == "webgpu") {
-#ifdef SP_WEBGPU
-    return std::make_unique<WebGPUBackend>();
-#else
-    SDL_Log("This build does not include the WebGPU renderer. Build it with the rel-omp-webgpu preset.");
-    return nullptr;
-#endif
-  }
-  SDL_Log("Unknown renderer \"%.*s\". Choose opengl or webgpu.", static_cast<int>(name.size()), name.data());
-  return nullptr;
-}
-}
-
-SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
+SDL_AppResult SDL_AppInit(void **appstate, int, char **) {
   *appstate = new AppState;
   auto *app = static_cast<AppState *>(*appstate);
 
-  app->backend = create_backend(argc, argv);
-  if (!app->backend) {
-    return SDL_APP_FAILURE;
-  }
+  app->backend = std::make_unique<WebGPUBackend>();
 
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     SDL_Log("Couldn't initialize SDL: %s", SDL_GetError());

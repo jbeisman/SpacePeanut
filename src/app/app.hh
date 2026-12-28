@@ -1,9 +1,9 @@
 
 #pragma once
 
-#include "graphics_backend.hh"
-#include "renderer.hh"
 #include "simulation.hh"
+#include "webgpu_backend.hh"
+#include "webgpu_renderer.hh"
 #include <glm/glm.hpp>
 #include <chrono>
 #include <cstdint>
@@ -63,8 +63,8 @@ public:
   std::optional<int> used_seed;
   bool gpu_compute{false};
 
-  std::unique_ptr<GraphicsBackend> backend;
-  std::unique_ptr<Renderer> renderer;
+  std::unique_ptr<WebGPUBackend> backend;
+  std::unique_ptr<WebGPURenderer> renderer;
   ImVec4 clear_color{ImVec4(0.0f, 0.0f, 0.0f, 1.0f)};
 
   // Program controls

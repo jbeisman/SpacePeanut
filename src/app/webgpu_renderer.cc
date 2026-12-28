@@ -151,12 +151,17 @@ void WebGPURenderer::clear() {
   this->context.draw_cost = {};
 }
 
+void WebGPURenderer::reset_camera() {
+  this->camera = Camera(glm::vec3(1.1f, 1.0f, -1.5f) * this->gridlen, glm::vec3(this->gridlen / 2),
+                        glm::vec3(0.0f, 1.0f, 0.0f));
+}
+
 void WebGPURenderer::attach(const WebGPUFrameSource &source) {
   this->clear();
   this->reuse_image = true;
   this->numbods = source.particle_count;
   this->gridlen = source.gridlen;
-  this->reset_camera(source.gridlen);
+  this->reset_camera();
 
   WebGPUResources res;
   res.particles = source.particles;
@@ -175,7 +180,7 @@ void WebGPURenderer::init(const SimulationSnapshot &snapshot) {
   this->density_count = snapshot.density.size();
   this->staging_index = 0;
   this->gridlen = snapshot.gridlen;
-  this->reset_camera(snapshot.gridlen);
+  this->reset_camera();
 
   WebGPUResources res;
   check_errors(this->context, "Not enough GPU memory for this many particles or this grid size.", [&] {
@@ -654,7 +659,7 @@ void WebGPURenderer::display(int width, int height, const DisplaySettings &setti
   this->resize_targets(width, height);
   this->timer.begin();
   const SpriteShape shape =
-      sprite_shape(settings.soft, this->gridlen, static_cast<int>(this->numbods), POINT_SIZE_LIMIT);
+      sprite_shape(settings.soft, this->gridlen, static_cast<int>(this->numbods));
   this->write_scene(width, height, settings, shape);
 
   if (settings.glow) {

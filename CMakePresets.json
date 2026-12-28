@@ -17,14 +17,6 @@
       }
     },
     {
-      "name": "webgpu",
-      "hidden": true,
-      "cacheVariables": {
-        "SP_WEBGPU": "ON",
-        "VCPKG_INSTALLED_DIR": "${sourceDir}/build/deps-webgpu/vcpkg_installed"
-      }
-    },
-    {
       "name": "rel-omp",
       "inherits": "base",
       "displayName": "Release build with OpenMP shared memory CPU parallelism",
@@ -75,24 +67,6 @@
         "USE_OPENMP": "OFF",
         "USE_TBB": "ON"
       }
-    },
-    {
-      "name": "rel-omp-webgpu",
-      "inherits": [
-        "webgpu",
-        "rel-omp"
-      ],
-      "displayName": "Release build with OpenMP and the WebGPU renderer",
-      "description": "Configures the rel-omp build with Dawn for the WebGPU renderer."
-    },
-    {
-      "name": "dbg-omp-webgpu",
-      "inherits": [
-        "webgpu",
-        "dbg-omp"
-      ],
-      "displayName": "Debug build with OpenMP and the WebGPU renderer",
-      "description": "Configures the dbg-omp build with Dawn for the WebGPU renderer."
     }
   ],
   "buildPresets": [
@@ -115,16 +89,6 @@
       "name": "dbg-tbb-build",
       "displayName": "build Debug-tbb",
       "configurePreset": "dbg-tbb"
-    },
-    {
-      "name": "rel-omp-webgpu-build",
-      "displayName": "build Release-omp-webgpu",
-      "configurePreset": "rel-omp-webgpu"
-    },
-    {
-      "name": "dbg-omp-webgpu-build",
-      "displayName": "build Debug-omp-webgpu",
-      "configurePreset": "dbg-omp-webgpu"
     }
   ],
   "workflowPresets": [
@@ -185,36 +149,6 @@
         {
           "type": "build",
           "name": "dbg-tbb-build"
-        }
-      ]
-    },
-    {
-      "name": "rel-omp-webgpu",
-      "displayName": "build Release-omp-webgpu",
-      "description": "Configures and builds Release-omp-webgpu.",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "rel-omp-webgpu"
-        },
-        {
-          "type": "build",
-          "name": "rel-omp-webgpu-build"
-        }
-      ]
-    },
-    {
-      "name": "dbg-omp-webgpu",
-      "displayName": "build Debug-omp-webgpu",
-      "description": "Configures and builds Debug-omp-webgpu.",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "dbg-omp-webgpu"
-        },
-        {
-          "type": "build",
-          "name": "dbg-omp-webgpu-build"
         }
       ]
     }

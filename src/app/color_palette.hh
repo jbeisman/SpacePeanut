@@ -1,7 +1,6 @@
 
 #pragma once
 #include <vector>
-// #include <GL/glew.h>
 #include <glm/glm.hpp>
 
 // Enum to specify the desired colormap

@@ -13,7 +13,7 @@ void AppState::selectSimulation() {
 	if (this->gpu_compute && !this->gpu_simulation) {
 		this->gpu_simulation = this->backend->create_gpu_simulation();
 	}
-	Simulation *selected = this->gpu_compute && this->gpu_simulation ? this->gpu_simulation.get() : this->cpu_simulation.get();
+	Simulation *selected = this->gpu_compute ? this->gpu_simulation.get() : this->cpu_simulation.get();
 	if (selected != this->simulation) {
 		this->simulation->reset();
 		this->simulation = selected;

@@ -282,7 +282,7 @@ bool WebGPUBackend::recover_device() {
   return this->create_device() && this->init_imgui_renderer();
 }
 
-std::unique_ptr<Renderer> WebGPUBackend::create_renderer() {
+std::unique_ptr<WebGPURenderer> WebGPUBackend::create_renderer() {
   return std::make_unique<WebGPURenderer>(this->context);
 }
 
@@ -290,7 +290,7 @@ std::unique_ptr<Simulation> WebGPUBackend::create_gpu_simulation() {
   return std::make_unique<WebGPUSimulation>(this->context);
 }
 
-std::optional<GPUMemoryLimits> WebGPUBackend::gpu_memory_limits() const {
+GPUMemoryLimits WebGPUBackend::gpu_memory_limits() const {
   return WebGPUSimulation::memory_limits(this->context);
 }
 
@@ -331,6 +331,11 @@ bool WebGPUBackend::acquire_frame(int width, int height) {
   }
   this->context.frame_view = current.texture.CreateView();
   return true;
+}
+
+double WebGPUBackend::refresh_ms() const {
+  const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(this->window_ptr));
+  return 1000.0 / (mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0f);
 }
 
 void WebGPUBackend::begin_frame(int width, int height, const glm::vec4 &clear_color) {

@@ -10,7 +10,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 ## These are provided here as defaults, but should be set in CMakePresets.json
 option(USE_OPENMP "Enable OpenMP parallelization" OFF)
 option(USE_TBB "Enable TBB parallelization" OFF)
-option(SP_WEBGPU "Build with Dawn for the WebGPU renderer" OFF)
 
 # IMPORTANT -- this needs to stay toward the top of CMake tree
 # Ensure that only one of USE_OPENMP or USE_TBB is set to true
@@ -35,14 +34,9 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 # Find external libraries
-find_package(GLEW REQUIRED)
-find_package(OpenGL REQUIRED)
 find_package(glm REQUIRED)
 find_package(FFTWF REQUIRED)
-
-if (SP_WEBGPU)
-    find_package(Dawn CONFIG REQUIRED)
-endif()
+find_package(Dawn CONFIG REQUIRED)
 
 if (USE_OPENMP)
     find_package(OpenMP REQUIRED)

@@ -16,8 +16,6 @@
 #include <string>
 #include <vector>
 
-class WebGPURenderer;
-
 class WebGPUSimulation final : public Simulation {
 public:
   explicit WebGPUSimulation(WebGPUContext &context);
@@ -25,7 +23,7 @@ public:
   void initialize(const SimulationParams &params) override;
   void reset() override;
   void set_backward(bool backward) override;
-  void update(const SimulationControls &controls, Renderer &renderer) override;
+  void update(const SimulationControls &controls, WebGPURenderer &renderer) override;
   SimulationStatus status() const override { return this->current; }
 
 private:

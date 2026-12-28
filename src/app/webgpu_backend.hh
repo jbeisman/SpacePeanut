@@ -1,31 +1,40 @@
 #pragma once
 
-#include "graphics_backend.hh"
+#include "gpu_memory.hh"
+#include "simulation.hh"
 #include "webgpu_context.hh"
 
-class WebGPUBackend final : public GraphicsBackend {
+#include <SDL3/SDL.h>
+#include <glm/glm.hpp>
+#include <memory>
+
+class WebGPURenderer;
+
+class WebGPUBackend {
 public:
   WebGPUBackend() = default;
-  ~WebGPUBackend() override;
+  ~WebGPUBackend();
   WebGPUBackend(const WebGPUBackend &) = delete;
   WebGPUBackend &operator=(const WebGPUBackend &) = delete;
 
-  bool create_window(const char *title, int width, int height) override;
-  bool init_imgui() override;
-  void shutdown_imgui() override;
-  std::unique_ptr<Renderer> create_renderer() override;
-  std::unique_ptr<Simulation> create_gpu_simulation() override;
-  std::optional<GPUMemoryLimits> gpu_memory_limits() const override;
+  bool create_window(const char *title, int width, int height);
+  bool init_imgui();
+  void shutdown_imgui();
+  std::unique_ptr<WebGPURenderer> create_renderer();
+  std::unique_ptr<Simulation> create_gpu_simulation();
+  GPUMemoryLimits gpu_memory_limits() const;
 
-  void new_imgui_frame() override;
-  void begin_frame(int width, int height, const glm::vec4 &clear_color) override;
-  void draw_imgui() override;
-  void end_frame() override;
+  void new_imgui_frame();
+  void begin_frame(int width, int height, const glm::vec4 &clear_color);
+  void draw_imgui();
+  void end_frame();
 
-  bool device_lost() const override { return lost; }
-  bool recover_device() override;
+  bool device_lost() const { return lost; }
+  bool recover_device();
+  SDL_Window *window() const { return window_ptr; }
 
 private:
+  double refresh_ms() const;
   bool create_surface();
   bool create_device();
   bool choose_surface_format();
@@ -34,6 +43,7 @@ private:
   bool init_imgui_renderer();
   void shutdown_imgui_renderer();
 
+  SDL_Window *window_ptr{nullptr};
   WebGPUContext context;
   wgpu::Adapter adapter;
   wgpu::Surface surface;

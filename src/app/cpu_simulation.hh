@@ -10,7 +10,7 @@ public:
   void initialize(const SimulationParams &params) override;
   void reset() override;
   void set_backward(bool backward) override;
-  void update(const SimulationControls &controls, Renderer &renderer) override;
+  void update(const SimulationControls &controls, WebGPURenderer &renderer) override;
   SimulationStatus status() const override;
 
 private:

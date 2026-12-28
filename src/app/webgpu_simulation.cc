@@ -92,7 +92,7 @@ void WebGPUSimulation::set_backward(bool backward) {
   this->current.finished = false;
 }
 
-void WebGPUSimulation::update(const SimulationControls &controls, Renderer &renderer) {
+void WebGPUSimulation::update(const SimulationControls &controls, WebGPURenderer &renderer) {
   this->current.new_frame = false;
   if (!this->error.empty()) {
     throw std::runtime_error(std::exchange(this->error, {}));
@@ -109,7 +109,7 @@ void WebGPUSimulation::update(const SimulationControls &controls, Renderer &rend
     this->upload_particles();
     return;
   }
-  this->run_pieces(controls, static_cast<WebGPURenderer &>(renderer));
+  this->run_pieces(controls, renderer);
 }
 
 void WebGPUSimulation::create_run() {

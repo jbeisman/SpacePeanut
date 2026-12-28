@@ -111,9 +111,7 @@ glm::mat4x4 Camera::get_projection_matrix(float aspect_ratio) const {
       glm::distance(cam_pos, look_at) + 2.0f * glm::length(look_at);
   return glm::perspective(glm::radians(45.0f), aspect_ratio, 0.1f, far_plane);
 }
-glm::mat4x4 Camera::get_model_matrix() const { return glm::mat4x4(1.0f); }
 glm::vec3 Camera::get_cam_pos() const { return cam_pos; }
-glm::vec3 Camera::get_up_vec() const { return up_vector; }
 glm::vec3 Camera::get_LookAt() const { return look_at; }
 glm::vec3 Camera::get_view_direction() const {
   return -glm::transpose(view_matrix)[2];

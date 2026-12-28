@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-class Renderer;
+class WebGPURenderer;
 
 struct DensityLimits {
   float log_min;
@@ -70,6 +70,6 @@ public:
   virtual void initialize(const SimulationParams &params) = 0;
   virtual void reset() = 0;
   virtual void set_backward(bool backward) = 0;
-  virtual void update(const SimulationControls &controls, Renderer &renderer) = 0;
+  virtual void update(const SimulationControls &controls, WebGPURenderer &renderer) = 0;
   virtual SimulationStatus status() const = 0;
 };

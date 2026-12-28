@@ -45,11 +45,15 @@ struct WebGPUResources {
   wgpu::RenderPipeline points_pipeline;
   wgpu::RenderPipeline sharp_pipeline;
   wgpu::RenderPipeline soft_pipeline;
+  wgpu::RenderPipeline soft_large_pipeline;
+  wgpu::RenderPipeline soft_tiny_pipeline;
   wgpu::RenderPipeline tonemap_pipeline;
   wgpu::RenderPipeline triad_pipeline;
   wgpu::TextureView accum_view;
   wgpu::TextureView depth_view;
 };
+
+enum class SoftDraw { Triangles, PointsAndTriangles, Points };
 
 class WebGPURenderer final : public Renderer {
 public:
@@ -77,6 +81,7 @@ private:
   void write_density(const wgpu::Texture &texture, const std::vector<float> &values);
   void resize_targets(int width, int height);
   void write_scene(int width, int height, const DisplaySettings &settings, const SpriteShape &shape);
+  SoftDraw choose_soft_draw(int height, const SpriteShape &shape) const;
   void accumulate_particles(bool soft);
   void draw_points(const wgpu::RenderPassEncoder &pass, const wgpu::RenderPipeline &pipeline);
   void draw_sprites(const wgpu::RenderPassEncoder &pass);
@@ -101,6 +106,7 @@ private:
   bool reuse_image{false};
   bool image_ready{false};
   bool image_soft{false};
+  SoftDraw soft_draw{SoftDraw::Triangles};
   glm::mat4 image_view{0.0f};
   WebGPUTimer timer;
 };

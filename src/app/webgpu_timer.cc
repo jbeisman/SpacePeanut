@@ -36,10 +36,11 @@ std::vector<std::vector<PassTime>> WebGPUTimer::collect() {
     if (slot->state == State::Mapped) {
       if (const auto *ticks = static_cast<const std::uint64_t *>(slot->readback.GetConstMappedRange())) {
         std::vector<PassTime> &times = result.emplace_back();
+        const std::uint64_t origin = *std::min_element(ticks, ticks + 2 * slot->tags.size());
         for (std::size_t i = 0; i < slot->tags.size(); ++i) {
           const std::uint64_t first = ticks[2 * i];
           const std::uint64_t last = std::max(first, ticks[2 * i + 1]);
-          times.push_back({slot->tags[i], static_cast<double>(last - first) * 1e-6});
+          times.push_back({slot->tags[i], static_cast<double>(first - origin) * 1e-6, static_cast<double>(last - origin) * 1e-6});
         }
       }
       slot->readback.Unmap();

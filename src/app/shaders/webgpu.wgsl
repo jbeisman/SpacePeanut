@@ -34,10 +34,13 @@ struct DensityLimits {
 @group(0) @binding(1) var density_sampler: sampler;
 @group(0) @binding(2) var<storage, read_write> particles: array<vec2u>;
 
+override SKIP_TINY_SPRITES: bool = false;
+
 const WHITE_POINT = 64.0;
 const MAX_HALF = 65504.0;
 const WORKGROUP_SIZE = 256;
 const ONE_PIXEL_SPRITE = 0.5;
+const OUTSIDE_CLIP = vec4f(0.0, 0.0, 2.0, 1.0);
 const SPRITE_CORNERS = array(vec2f(0.0, 2.0), vec2f(-1.7320508, -1.0), vec2f(1.7320508, -1.0));
 
 fn unpack_position(particle: vec2u) -> vec3f {
@@ -141,6 +144,16 @@ fn shrink_to_pixel(sprite: Sprite) -> Sprite {
     return out;
 }
 
+@vertex
+fn vs_tiny(@location(0) position: vec3f, @location(1) density: f32) -> SharpVertex {
+    let sprite = make_sprite(position);
+    let point = shrink_to_pixel(sprite);
+    var out: SharpVertex;
+    out.clip = select(OUTSIDE_CLIP, point.clip, sprite.tiny);
+    out.accumulated = accumulated_sample(density, point.weight);
+    return out;
+}
+
 struct SoftVertex {
     @builtin(position) clip: vec4f,
     @location(0) offset: vec2f,
@@ -157,6 +170,10 @@ fn vs_soft(@builtin(vertex_index) vertex: u32) -> SoftVertex {
     }
     let corner = SPRITE_CORNERS[vertex % 3];
     var out: SoftVertex;
+    if (sprite.tiny && SKIP_TINY_SPRITES) {
+        out.clip = OUTSIDE_CLIP;
+        return out;
+    }
     out.clip = sprite.clip;
     out.clip += vec4f(corner * sprite.size / scene.viewport * sprite.clip.w, 0.0, 0.0);
     out.offset = select(corner, vec2f(0.0), sprite.tiny);

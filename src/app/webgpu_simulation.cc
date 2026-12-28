@@ -251,8 +251,8 @@ void WebGPUSimulation::update_costs() {
   for (const std::vector<PassTime> &frame : this->timer.collect()) {
     for (const PassTime &pass : frame) {
       std::optional<double> &cost = this->costs[pass.tag];
-      const double previous = cost.value_or(pass.milliseconds);
-      cost = previous + COST_SMOOTHING * (pass.milliseconds - previous);
+      const double previous = cost.value_or(pass.milliseconds());
+      cost = previous + COST_SMOOTHING * (pass.milliseconds() - previous);
     }
   }
 }
@@ -260,5 +260,5 @@ void WebGPUSimulation::update_costs() {
 double WebGPUSimulation::frame_budget() const {
   const DrawCost &draw = this->context.draw_cost;
   const double drawing = draw.other_ms + (draw.view_changed ? draw.image_ms : 0.0);
-  return std::max(this->context.refresh_ms - FRAME_MARGIN_MS - drawing, drawing / 2.0);
+  return std::max(this->context.refresh_ms - FRAME_MARGIN_MS - drawing, drawing);
 }

@@ -17,6 +17,7 @@ namespace {
 constexpr wgpu::TextureFormat DEPTH_FORMAT = wgpu::TextureFormat::Depth32Float;
 constexpr float MAX_HALF = 65504.0f;
 constexpr float HALF_DENSITY_SUM_SCALE = 1.0f / 1024.0f;
+constexpr float TINY_SPRITE_MARGIN = 0.999f;
 constexpr float TRIAD_SIZE = 100.0f;
 constexpr std::uint32_t WORKGROUP_SIZE = 256;
 constexpr std::uint32_t MAX_WORKGROUPS = 65535;
@@ -97,6 +98,7 @@ struct PipelineOptions {
   const wgpu::BlendState *blend{nullptr};
   bool depth_target{false};
   bool depth_test{false};
+  bool skip_tiny_sprites{false};
 };
 
 wgpu::RenderPipeline create_pipeline(const wgpu::Device &device, const wgpu::ShaderModule &shader, const wgpu::PipelineLayout &layout, const PipelineOptions &options) {
@@ -119,6 +121,9 @@ wgpu::RenderPipeline create_pipeline(const wgpu::Device &device, const wgpu::Sha
   descriptor.layout = layout;
   descriptor.vertex.module = shader;
   descriptor.vertex.entryPoint = options.vertex;
+  const wgpu::ConstantEntry skip_tiny{.key = "SKIP_TINY_SPRITES", .value = 1.0};
+  descriptor.vertex.constantCount = options.skip_tiny_sprites ? 1 : 0;
+  descriptor.vertex.constants = &skip_tiny;
   descriptor.vertex.bufferCount = options.vertices ? 1 : 0;
   descriptor.vertex.buffers = options.vertices;
   descriptor.primitive.topology = options.topology;
@@ -305,6 +310,12 @@ void WebGPURenderer::create_pipelines(WebGPUResources &res) {
        .vertices = &particles, .blend = &additive});
   res.soft_pipeline = create_pipeline(device, shader, sprite_layout,
       {.vertex = "vs_soft", .fragment = "fs_soft", .format = this->accum_format, .blend = &additive});
+  res.soft_large_pipeline = create_pipeline(device, shader, sprite_layout,
+      {.vertex = "vs_soft", .fragment = "fs_soft", .format = this->accum_format, .blend = &additive,
+       .skip_tiny_sprites = true});
+  res.soft_tiny_pipeline = create_pipeline(device, shader, scene_layout,
+      {.vertex = "vs_tiny", .fragment = "fs_sharp", .format = this->accum_format, .topology = PointList,
+       .vertices = &particles, .blend = &additive});
   res.tonemap_pipeline = create_pipeline(device, shader, tonemap_layout,
       {.vertex = "vs_fullscreen", .fragment = "fs_tonemap", .format = surface,
        .blend = &premultiplied, .depth_target = true});
@@ -524,6 +535,8 @@ void WebGPURenderer::write_scene(int width, int height, const DisplaySettings &s
   scene.density_sum_scale = this->accum_format == wgpu::TextureFormat::RG16Float ? HALF_DENSITY_SUM_SCALE : 1.0f;
   this->context.queue.WriteBuffer(this->gpu.scene, 0, &scene, sizeof(scene));
 
+  this->soft_draw = this->choose_soft_draw(height, shape);
+
   const bool view_changed = scene.view_projection != this->image_view || settings.soft != this->image_soft;
   this->context.draw_cost.view_changed = view_changed;
   if (view_changed) {
@@ -531,6 +544,24 @@ void WebGPURenderer::write_scene(int width, int height, const DisplaySettings &s
     this->image_view = scene.view_projection;
     this->image_soft = settings.soft;
   }
+}
+
+SoftDraw WebGPURenderer::choose_soft_draw(int height, const SpriteShape &shape) const {
+  const glm::mat4 view = this->camera.get_view_matrix();
+  const float projection_scale = this->camera.get_projection_matrix(1.0f)[1][1];
+  const auto tiny_at = [&](const glm::vec3 &corner) {
+    const float distance = -(view * glm::vec4(corner * this->gridlen, 1.0f)).z;
+    const float diameter = shape.radius * projection_scale * static_cast<float>(height) / distance;
+    return distance > 0.0f && diameter < TINY_SPRITE_MARGIN * shape.min_point_size;
+  };
+  bool all_tiny = true;
+  for (int i = 0; i < 8; ++i) {
+    all_tiny &= tiny_at({i & 1, i >> 1 & 1, i >> 2});
+  }
+  if (all_tiny) {
+    return SoftDraw::Points;
+  }
+  return tiny_at(glm::vec3(0.5f)) ? SoftDraw::PointsAndTriangles : SoftDraw::Triangles;
 }
 
 void WebGPURenderer::draw_points(const wgpu::RenderPassEncoder &pass, const wgpu::RenderPipeline &pipeline) {
@@ -541,7 +572,13 @@ void WebGPURenderer::draw_points(const wgpu::RenderPassEncoder &pass, const wgpu
 }
 
 void WebGPURenderer::draw_sprites(const wgpu::RenderPassEncoder &pass) {
-  pass.SetPipeline(this->gpu.soft_pipeline);
+  if (this->soft_draw != SoftDraw::Triangles) {
+    this->draw_points(pass, this->gpu.soft_tiny_pipeline);
+  }
+  if (this->soft_draw == SoftDraw::Points) {
+    return;
+  }
+  pass.SetPipeline(this->soft_draw == SoftDraw::Triangles ? this->gpu.soft_pipeline : this->gpu.soft_large_pipeline);
   pass.SetBindGroup(0, this->gpu.scene_group);
   pass.SetBindGroup(1, this->gpu.particles_group);
   pass.Draw(3 * this->numbods);
@@ -593,15 +630,16 @@ void WebGPURenderer::draw_triad(const wgpu::RenderPassEncoder &pass, int height)
 
 void WebGPURenderer::update_draw_cost() {
   for (const std::vector<PassTime> &frame : this->timer.collect()) {
-    double other = 0.0;
+    double image = 0.0;
+    double end = 0.0;
     for (const PassTime &pass : frame) {
+      end = std::max(end, pass.end_ms);
       if (pass.tag == DRAW_IMAGE) {
-        this->context.draw_cost.image_ms = pass.milliseconds;
-      } else {
-        other += pass.milliseconds;
+        image = pass.milliseconds();
+        this->context.draw_cost.image_ms = image;
       }
     }
-    this->context.draw_cost.other_ms = other;
+    this->context.draw_cost.other_ms = std::max(end - image, 0.0);
   }
 }
 

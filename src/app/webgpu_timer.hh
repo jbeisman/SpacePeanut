@@ -9,7 +9,9 @@
 
 struct PassTime {
   std::uint32_t tag;
-  double milliseconds;
+  double begin_ms;
+  double end_ms;
+  double milliseconds() const { return this->end_ms - this->begin_ms; }
 };
 
 class WebGPUTimer {

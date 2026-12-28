@@ -45,6 +45,18 @@ With the WebGPU renderer, the "Compute" setting can run the simulation on the GP
 
 GPU compute needs about 32 bytes of GPU memory per particle, plus 16 bytes per grid cell. The controls show the estimate, and a simulation that would not fit is refused with an explanation. The limit is 80% of the GPU's total memory, so other programs using the GPU can still cause a simulation to fail.
 
+Steps per second and frame rate on an M1 Max with a 120 Hz display, drawing glow at 2560x1600 with a still camera. Each range covers early and late, clustered parts of a run:
+
+| Particles, grid | CPU compute | GPU compute |
+|---|---|---|
+| 4,096,000, 128^3 | 47-61 steps/s, 118-120 FPS | 83-96 steps/s, 118-120 FPS |
+| 16 million, 256^3 | 11 steps/s, 109-118 FPS | 19-20 steps/s, 114-119 FPS |
+| 64 million, 256^3 | 3.5-3.7 steps/s, 29-35 FPS | 6-7 steps/s, 97-100 FPS |
+
+Moving the camera redraws the particles every frame, which lowers the frame rate of large GPU runs: about 66-78 FPS at 16 million and 16-19 FPS at 64 million. GPU compute has not been timed on other hardware yet.
+
+"Soft" costs more than plain glow while particles are larger than about 3 pixels on screen. When all of them are smaller, as with 64 million particles in the starting view, both cost about the same with the WebGPU renderer.
+
 WebGPU builds also include `webgpu_fft_test`, which compares the GPU FFT with FFTW at every grid size and prints timings. Pass grid sizes, such as `128 256`, to test only those.
 
 `webgpu_physics_test` compares the GPU physics with the CPU at every grid size. It also takes grid sizes, plus these options:

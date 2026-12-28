@@ -28,22 +28,6 @@ private:
   std::chrono::steady_clock::time_point updated_at{std::chrono::steady_clock::now()};
 };
 
-class FrameRateCounter {
-public:
-  void update(bool drawn, double refresh_ms);
-
-  float per_second{0.0f};
-
-private:
-  struct Frame {
-    std::chrono::steady_clock::time_point time;
-    bool drawn;
-  };
-  std::deque<Frame> frames;
-  bool drawn_since_update{false};
-  std::chrono::steady_clock::time_point updated_at{std::chrono::steady_clock::now()};
-};
-
 class AppState {
 public:
   void createSimulation();
@@ -107,7 +91,7 @@ public:
   bool running_backward{false};
   bool at_start{false};
   bool at_end{false};
-  FrameRateCounter frame_rate;
+  RateCounter frame_rate;
   RateCounter step_rate;
   std::string error_message;
   bool measuring_fft_plans{false};

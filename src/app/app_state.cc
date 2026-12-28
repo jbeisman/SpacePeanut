@@ -57,7 +57,7 @@ void AppState::pollSimulation() {
 }
 
 void AppState::recordFrame() {
-	this->frame_rate.update(!this->sim_initialized || this->renderer->drew_particles(), this->backend->refresh_ms());
+	this->frame_rate.update(true);
 	const SimulationStatus status = this->simulation->status();
 	if (!this->sim_initialized || this->pause_state || status.finished) {
 		this->step_rate = {};
@@ -86,33 +86,6 @@ void RateCounter::update(bool ticked) {
 	const std::chrono::duration<float> span = this->ticks.back() - this->ticks.front();
 	const std::chrono::duration<float> since_last = now - this->ticks.back();
 	this->per_second = 1.0f / std::max(span.count() / static_cast<float>(this->ticks.size() - 1), since_last.count());
-}
-
-void FrameRateCounter::update(bool drawn, double refresh_ms) {
-	constexpr auto WINDOW = std::chrono::seconds(1);
-	constexpr auto REFRESH = std::chrono::milliseconds(500);
-
-	const auto now = std::chrono::steady_clock::now();
-	this->frames.push_back({now, drawn});
-	this->drawn_since_update |= drawn;
-	while (this->frames.size() > 2 && now - this->frames[1].time >= WINDOW) {
-		this->frames.pop_front();
-	}
-	if (this->frames.size() < 2 || !this->drawn_since_update || now - this->updated_at < REFRESH) {
-		return;
-	}
-	this->updated_at = now;
-
-	const auto count = static_cast<double>(this->frames.size() - 1);
-	const auto drawn_count = static_cast<double>(std::count_if(this->frames.begin(), this->frames.end() - 1, [](const Frame &frame) { return frame.drawn; }));
-	if (drawn_count == 0.0) {
-		return;
-	}
-	this->drawn_since_update = false;
-	const std::chrono::duration<double, std::milli> span = now - this->frames.front().time;
-	const double reused_ms = (count - drawn_count) * refresh_ms;
-	const double drawn_ms = std::max((span.count() - reused_ms) / drawn_count, span.count() / count);
-	this->per_second = static_cast<float>(1000.0 / drawn_ms);
 }
 
 void AppState::handleSimulationError(const std::string &message) {

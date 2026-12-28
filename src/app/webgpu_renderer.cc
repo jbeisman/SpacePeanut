@@ -139,6 +139,7 @@ void WebGPURenderer::clear() {
   this->target_width = 0;
   this->target_height = 0;
   this->target_mapped = false;
+  this->reuse_image = false;
   this->image_ready = false;
   this->density = {};
   this->half_density = {};
@@ -147,6 +148,7 @@ void WebGPURenderer::clear() {
 
 void WebGPURenderer::attach(const WebGPUFrameSource &source) {
   this->clear();
+  this->reuse_image = true;
   this->numbods = source.particle_count;
   this->gridlen = source.gridlen;
   this->reset_camera(source.gridlen);
@@ -617,9 +619,8 @@ void WebGPURenderer::display(int width, int height, const DisplaySettings &setti
       sprite_shape(settings.soft, this->gridlen, static_cast<int>(this->numbods), POINT_SIZE_LIMIT);
   this->write_scene(width, height, settings, shape);
 
-  this->drawn = !settings.glow || !this->image_ready;
   if (settings.glow) {
-    if (!this->image_ready) {
+    if (!this->reuse_image || !this->image_ready) {
       this->accumulate_particles(settings.soft);
       this->image_ready = true;
     }

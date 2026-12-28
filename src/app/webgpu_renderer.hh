@@ -58,7 +58,6 @@ public:
   void attach(const WebGPUFrameSource &source);
   void particles_changed() { this->image_ready = false; }
   void clear() override;
-  bool drew_particles() const override { return this->drawn; }
   const wgpu::Buffer &limits_buffer() const { return this->gpu.limits; }
   bool upload(const SimulationSnapshot &snapshot) override;
   std::optional<FrameTarget> map_frame_target() override;
@@ -99,8 +98,8 @@ private:
   float gridlen{0.0f};
   int target_width{0};
   int target_height{0};
+  bool reuse_image{false};
   bool image_ready{false};
-  bool drawn{false};
   bool image_soft{false};
   glm::mat4 image_view{0.0f};
   WebGPUTimer timer;

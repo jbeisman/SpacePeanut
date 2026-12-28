@@ -22,7 +22,6 @@ public:
   virtual void clear() {}
   virtual void change_color(Color::ColorType color) = 0;
   virtual void display(int width, int height, const DisplaySettings &settings) = 0;
-  virtual bool drew_particles() const { return true; }
   Camera camera;
 
 protected:

@@ -43,9 +43,7 @@ void GLRenderer::init(const SimulationSnapshot &snapshot) {
   this->gridlen = GMAX;
   this->numbods = static_cast<int>(snapshot.positions.size());
   this->density_limits = snapshot.limits;
-  this->camera = Camera(glm::vec3(1.1f * GMAX, GMAX, -1.5f * GMAX),
-                        glm::vec3(GMAX / 2, GMAX / 2, GMAX / 2),
-                        glm::vec3(0.0f, 1.0f, 0.0f));
+  this->reset_camera(GMAX);
 
   const GLsizeiptr positions_bytes =
       static_cast<GLsizeiptr>(sizeof(PackedPosition)) * this->numbods;

@@ -34,6 +34,7 @@ public:
   // Simulation and rendering control functions
   void initializeSimulation();
   void pollSimulation();
+  bool recoverGraphics();
   void displaySimulation(int width, int height);
   void resetSimulation();
   void runSimulation(bool backward);

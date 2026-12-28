@@ -50,6 +50,14 @@ if(NOT SP_IN_TRY_COMPILE)
     set(SP_EXTRA "")
   endif()
 
+  if(SP_WEBGPU)
+    list(APPEND VCPKG_MANIFEST_FEATURES webgpu)
+    string(APPEND SP_EXTRA
+      "if(PORT STREQUAL \"dawn\")\n"
+      "  set(VCPKG_BUILD_TYPE release)\n"
+      "endif()\n")
+  endif()
+
   find_program(SP_GIT git REQUIRED)
 
   if(NOT EXISTS "${SP_VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")

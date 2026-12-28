@@ -1,7 +1,12 @@
 cmake_minimum_required(VERSION 3.23 FATAL_ERROR)
 
-add_executable(spacepeanut app.cc app_state.cc render_ui.cc camera.cc sprite_shape.cc gl_backend.cc gl_renderer.cc gl_triad.cc color_palette.cc simulation_worker.cc)
+add_executable(spacepeanut app.cc app_state.cc render_ui.cc camera.cc sprite_shape.cc gl_backend.cc gl_renderer.cc gl_triad.cc triad_mesh.cc color_palette.cc simulation_worker.cc)
 target_link_libraries(spacepeanut PRIVATE SDL3::SDL3 GLEW::GLEW OpenGL::GL glm::glm imgui simulator)
+
+if(SP_WEBGPU)
+  target_sources(spacepeanut PRIVATE webgpu_backend.cc webgpu_renderer.cc)
+  target_compile_definitions(spacepeanut PRIVATE SP_WEBGPU)
+endif()
 
 set_target_properties(spacepeanut PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 

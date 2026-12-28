@@ -1,38 +1,14 @@
 
 #include "gl_renderer.hh"
+#include "triad_mesh.hh"
 
 #include <SDL3/SDL.h>
-#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 void GLRenderer::generate_triad(GLResources &res, float GMAX) {
 
-	// Generate and store view matrix for triad viewport
-  this->triad_view_matrix = glm::translate(glm::mat4(1.0f), glm::vec3(0, 0, -0.2f * GMAX));
-
-  // Pack triad vertex position and color together
-  // x is red, y is green, z is blue
-  const float arm_length = 0.1f * GMAX;
-  const float half_width = 0.0025f * GMAX;
-  const glm::vec3 tips[3] = {
-      {-arm_length, 0.f, 0.f}, {0.f, arm_length, 0.f}, {0.f, 0.f, -arm_length}};
-  const int box_corners[36] = {
-      0, 1, 3, 0, 3, 2,  4, 5, 7, 4, 7, 6,  0, 1, 5, 0, 5, 4,
-      2, 3, 7, 2, 7, 6,  0, 2, 6, 0, 6, 4,  1, 3, 7, 1, 7, 5};
-
-  std::vector<float> triad_data;
-  for (int axis = 0; axis < 3; axis++) {
-    const glm::vec3 low = glm::min(tips[axis], glm::vec3(-half_width));
-    const glm::vec3 high = glm::max(tips[axis], glm::vec3(half_width));
-    for (int corner : box_corners) {
-      for (int i = 0; i < 3; i++) {
-        triad_data.push_back((corner >> i) & 1 ? high[i] : low[i]);
-      }
-      for (int i = 0; i < 3; i++) {
-        triad_data.push_back(i == axis ? 1.f : 0.f);
-      }
-    }
-  }
+  this->triad_view = triad_view_matrix(GMAX);
+  const std::vector<TriadVertex> vertices = triad_vertices(GMAX);
 
   res.triad_VAO = make_gl_vertex_array();
   res.triad_VBO = make_gl_buffer();
@@ -40,18 +16,18 @@ void GLRenderer::generate_triad(GLResources &res, float GMAX) {
   glBindVertexArray(res.triad_VAO.get());
   glBindBuffer(GL_ARRAY_BUFFER, res.triad_VBO.get());
   glBufferData(GL_ARRAY_BUFFER,
-               triad_data.size()*sizeof(float),
-               triad_data.data(),
+               vertices.size() * sizeof(TriadVertex),
+               vertices.data(),
                GL_STATIC_DRAW);
 
   // Position
   glVertexAttribPointer(
-  	0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), reinterpret_cast<void*>(0));
+  	0, 3, GL_FLOAT, GL_FALSE, sizeof(TriadVertex), reinterpret_cast<void*>(0));
   glEnableVertexAttribArray(0);
 
   // Color
   glVertexAttribPointer(
-  	1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), reinterpret_cast<void*>(3 * sizeof(float)));
+  	1, 3, GL_FLOAT, GL_FALSE, sizeof(TriadVertex), reinterpret_cast<void*>(3 * sizeof(float)));
   glEnableVertexAttribArray(1);
 
   // Unbind vertex array
@@ -73,7 +49,7 @@ void GLRenderer::display_triad() {
   glClear(GL_DEPTH_BUFFER_BIT);
 
   // Get view matrix with camera rotation data
-  glm::mat4x4 triad_view_rotation_matrix = triad_view_matrix * this->camera.get_rotation_matrix();
+  glm::mat4x4 triad_view_rotation_matrix = this->triad_view * this->camera.get_rotation_matrix();
   
   // Update UBO data
   glBindBuffer(GL_UNIFORM_BUFFER, this->gl.UBO.get());
@@ -85,7 +61,7 @@ void GLRenderer::display_triad() {
 
   // Draw triad
   glBindVertexArray(this->gl.triad_VAO.get());
-  glDrawArrays(GL_TRIANGLES, 0, 108);
+  glDrawArrays(GL_TRIANGLES, 0, TRIAD_VERTEX_COUNT);
   glBindVertexArray(0);
 }
 

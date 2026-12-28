@@ -22,4 +22,11 @@ public:
   virtual void change_color(Color::ColorType color) = 0;
   virtual void display(int width, int height, const DisplaySettings &settings) = 0;
   Camera camera;
+
+protected:
+  void reset_camera(float gridlen) {
+    this->camera = Camera(glm::vec3(1.1f * gridlen, gridlen, -1.5f * gridlen),
+                          glm::vec3(gridlen / 2, gridlen / 2, gridlen / 2),
+                          glm::vec3(0.0f, 1.0f, 0.0f));
+  }
 };

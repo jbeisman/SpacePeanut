@@ -33,7 +33,13 @@ Everything is built under `build/`. The program and its shaders are in `build/<p
 ```
 ./build/rel-omp/bin/spacepeanut
 ```
-The third-party libraries in `build/deps/` are shared by all presets.
+The third-party libraries in `build/deps/` are shared by these presets.
+
+A WebGPU renderer is in development. To build with its dependency, [Dawn](https://dawn.googlesource.com/dawn), use the `rel-omp-webgpu` or `dbg-omp-webgpu` preset. They turn on the `SP_WEBGPU` CMake option and keep their libraries in `build/deps-webgpu/`. The first build compiles Dawn, which takes a while. OpenGL is still the default. Choose the renderer when starting the program:
+```
+./build/rel-omp-webgpu/bin/spacepeanut --renderer=webgpu
+```
+The WebGPU renderer supports every display mode. Simulations still run on the CPU.
 
 The build also measures FFTW plans for the current thread count and saves them in `build/<preset>/bin/`. If the app starts with a thread count that has no saved plans, it measures them once in the background. If the build step can't finish measuring, for example because the machine runs out of memory, it prints a warning and the build carries on. Pass `-DSP_GENERATE_FFT_WISDOM=OFF` to skip the FFTW plan build step.
 

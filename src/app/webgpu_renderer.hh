@@ -1,0 +1,89 @@
+#pragma once
+
+#include "renderer.hh"
+#include "sprite_shape.hh"
+#include "webgpu_context.hh"
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+struct MappedBuffer {
+  wgpu::Buffer buffer;
+  wgpu::Future ready;
+};
+
+struct FrameStaging {
+  MappedBuffer particles;
+  MappedBuffer density;
+};
+
+struct WebGPUResources {
+  std::array<FrameStaging, 2> staging;
+  wgpu::Buffer particles;
+  wgpu::Buffer triad;
+  wgpu::Buffer scene;
+  wgpu::Texture density;
+  wgpu::Sampler palette_sampler;
+  wgpu::BindGroupLayout scene_layout;
+  wgpu::BindGroupLayout accum_layout;
+  wgpu::BindGroupLayout particles_layout;
+  wgpu::BindGroup scene_group;
+  wgpu::BindGroup particles_group;
+  wgpu::BindGroup density_group;
+  wgpu::ComputePipeline density_pipeline;
+  wgpu::BindGroup accum_group;
+  wgpu::RenderPipeline points_pipeline;
+  wgpu::RenderPipeline sharp_pipeline;
+  wgpu::RenderPipeline soft_pipeline;
+  wgpu::RenderPipeline tonemap_pipeline;
+  wgpu::RenderPipeline triad_pipeline;
+  wgpu::TextureView accum_view;
+  wgpu::TextureView depth_view;
+};
+
+class WebGPURenderer final : public Renderer {
+public:
+  explicit WebGPURenderer(WebGPUContext &context);
+  void init(const SimulationSnapshot &snapshot) override;
+  bool upload(const SimulationSnapshot &snapshot) override;
+  std::optional<FrameTarget> map_frame_target() override;
+  void change_color(Color::ColorType color) override;
+  void display(int width, int height, const DisplaySettings &settings) override;
+
+private:
+  void check_errors(const char *out_of_memory_message, const std::function<void()> &work);
+  void create_buffers(WebGPUResources &res, const SimulationSnapshot &snapshot);
+  void create_pipelines(WebGPUResources &res);
+  void create_density_pass(WebGPUResources &res, const wgpu::ShaderModule &shader);
+  void sample_density(const WebGPUResources &res, const wgpu::CommandEncoder &encoder);
+  void copy_density(const wgpu::CommandEncoder &encoder, const wgpu::Buffer &source);
+  bool density_is_staged() const;
+  void remap(MappedBuffer &mapped);
+  void *wait_for_mapping(MappedBuffer &mapped);
+  void write_density(const wgpu::Texture &texture, const std::vector<float> &values);
+  void resize_targets(int width, int height);
+  void write_scene(int width, int height, const DisplaySettings &settings, const SpriteShape &shape);
+  void accumulate_particles(bool soft);
+  void draw_points(const wgpu::RenderPassEncoder &pass, const wgpu::RenderPipeline &pipeline);
+  void draw_sprites(const wgpu::RenderPassEncoder &pass);
+  void draw_triad(const wgpu::RenderPassEncoder &pass, int height);
+  wgpu::RenderPassEncoder begin_frame_pass();
+
+  WebGPUContext &context;
+  wgpu::TextureFormat density_format;
+  wgpu::TextureFormat accum_format;
+  WebGPUResources gpu;
+  std::size_t staging_index{0};
+  std::size_t density_count{0};
+  std::vector<float> density;
+  std::vector<std::uint16_t> half_density;
+  bool target_mapped{false};
+  std::uint32_t numbods{0};
+  std::uint32_t numgrid{0};
+  float gridlen{0.0f};
+  int target_width{0};
+  int target_height{0};
+  DensityLimits density_limits{};
+};

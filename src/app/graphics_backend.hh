@@ -20,6 +20,9 @@ public:
   virtual void draw_imgui() = 0;
   virtual void end_frame() = 0;
 
+  virtual bool device_lost() const { return false; }
+  virtual bool recover_device() { return true; }
+
   SDL_Window *window() const { return window_ptr; }
 
 protected:

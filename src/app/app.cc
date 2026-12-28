@@ -5,16 +5,56 @@
 #include "app.hh"
 #include "gl_backend.hh"
 
-SDL_AppResult SDL_AppInit(void **appstate, int, char *[]) {
+#ifdef SP_WEBGPU
+#include "webgpu_backend.hh"
+#endif
+
+#include <string_view>
+
+namespace {
+std::unique_ptr<GraphicsBackend> create_backend(int argc, char *argv[]) {
+  constexpr std::string_view RENDERER_OPTION = "--renderer=";
+  std::string_view name = "opengl";
+  for (int i = 1; i < argc; ++i) {
+    const std::string_view argument = argv[i];
+    if (argument.starts_with(RENDERER_OPTION)) {
+      name = argument.substr(RENDERER_OPTION.size());
+    } else if (argument.starts_with("--")) {
+      SDL_Log("Unknown option %s. Usage: spacepeanut [--renderer=opengl|webgpu]", argv[i]);
+      return nullptr;
+    }
+  }
+
+  if (name == "opengl") {
+    return std::make_unique<GLBackend>();
+  }
+  if (name == "webgpu") {
+#ifdef SP_WEBGPU
+    return std::make_unique<WebGPUBackend>();
+#else
+    SDL_Log("This build does not include the WebGPU renderer. Build it with the rel-omp-webgpu preset.");
+    return nullptr;
+#endif
+  }
+  SDL_Log("Unknown renderer \"%.*s\". Choose opengl or webgpu.", static_cast<int>(name.size()), name.data());
+  return nullptr;
+}
+}
+
+SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
   *appstate = new AppState;
   auto *app = static_cast<AppState *>(*appstate);
+
+  app->backend = create_backend(argc, argv);
+  if (!app->backend) {
+    return SDL_APP_FAILURE;
+  }
 
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     SDL_Log("Couldn't initialize SDL: %s", SDL_GetError());
     return SDL_APP_FAILURE;
   }
 
-  app->backend = std::make_unique<GLBackend>();
   if (!app->backend->create_window("SpacePeanut", 1280, 800)) {
     return SDL_APP_FAILURE;
   }
@@ -131,6 +171,10 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 
   if (SDL_GetWindowFlags(app->backend->window()) & SDL_WINDOW_MINIMIZED) {
     SDL_Delay(10);
+  }
+
+  if (app->backend->device_lost() && !app->recoverGraphics()) {
+    return SDL_APP_FAILURE;
   }
 
   // Start the Dear ImGui frame

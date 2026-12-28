@@ -91,6 +91,17 @@ void AppState::handleSimulationError(const std::string &message) {
 	this->error_message = message;
 }
 
+bool AppState::recoverGraphics() {
+	this->resetSimulation();
+	this->renderer.reset();
+	if (!this->backend->recover_device()) {
+		return false;
+	}
+	this->renderer = this->backend->create_renderer();
+	this->error_message = "The GPU connection was lost and has been restarted. Any running simulation was reset.";
+	return true;
+}
+
 void AppState::displaySimulation(int width, int height) {
 	try {
 		this->renderer->display(width, height, this->display);

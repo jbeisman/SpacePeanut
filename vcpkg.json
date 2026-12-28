@@ -7,5 +7,22 @@
     { "name": "fftw3", "features": ["openmp", "threads"] },
     { "name": "fftw3", "features": ["neon"], "platform": "arm64" },
     { "name": "fftw3", "features": ["avx2"], "platform": "x64" }
-  ]
+  ],
+  "features": {
+    "webgpu": {
+      "description": "WebGPU renderer",
+      "dependencies": [
+        {
+          "name": "dawn",
+          "default-features": false,
+          "features": [
+            { "name": "metal", "platform": "osx" },
+            { "name": "vulkan", "platform": "linux" },
+            { "name": "x11", "platform": "linux" },
+            { "name": "wayland", "platform": "linux" }
+          ]
+        }
+      ]
+    }
+  }
 }

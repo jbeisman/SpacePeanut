@@ -101,5 +101,5 @@ private:
   DensityUniforms sharp_uniforms;
   PointUniforms point_uniforms;
   TonemapUniforms tonemap_uniforms;
-  glm::mat4 triad_view_matrix;
+  glm::mat4 triad_view;
 };

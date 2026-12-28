@@ -3,6 +3,7 @@
 
 #include "graphics_backend.hh"
 #include "renderer.hh"
+#include "simulation.hh"
 #include <glm/glm.hpp>
 #include <chrono>
 #include <cstdint>
@@ -29,7 +30,7 @@ private:
 
 class AppState {
 public:
-  void startWorker();
+  void createSimulation();
 
   // Simulation and rendering control functions
   void initializeSimulation();
@@ -96,10 +97,7 @@ public:
 private:
   void handleSimulationError(const std::string &message);
 
-  bool new_sim_frame{false};
-
-  std::uint64_t sim_generation{0};
-  std::unique_ptr<SimulationWorker> worker;
+  std::unique_ptr<Simulation> simulation;
 };
 
 void renderUI(AppState* app);

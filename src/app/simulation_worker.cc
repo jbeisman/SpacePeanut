@@ -3,6 +3,7 @@
 #include "fftw3f_util.hh"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <bit>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include <new>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <SDL3/SDL.h>
 
@@ -138,7 +140,7 @@ bool SimulationWorker::measuring_fft_plans() const {
   return this->measuring_fft;
 }
 
-bool SimulationWorker::finished() {
+bool SimulationWorker::finished() const {
   std::lock_guard lock(this->mutex);
   return this->at_boundary;
 }

@@ -1,6 +1,7 @@
 
 #include "app.hh"
 #include "fftw3f_util.hh"
+#include "simulation_worker.hh"
 #include <algorithm>
 #include <string>
 #include <numbers>

@@ -2,7 +2,7 @@
 
 #include "camera.hh"
 #include "color_palette.hh"
-#include "simulation_worker.hh"
+#include "simulation.hh"
 
 #include <optional>
 

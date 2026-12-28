@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.23 FATAL_ERROR)
 
-add_executable(spacepeanut app.cc app_state.cc render_ui.cc camera.cc sprite_shape.cc gl_backend.cc gl_renderer.cc gl_triad.cc triad_mesh.cc color_palette.cc simulation_worker.cc)
+add_executable(spacepeanut app.cc app_state.cc render_ui.cc camera.cc sprite_shape.cc gl_backend.cc gl_renderer.cc gl_triad.cc triad_mesh.cc color_palette.cc cpu_simulation.cc simulation_worker.cc)
 target_link_libraries(spacepeanut PRIVATE SDL3::SDL3 GLEW::GLEW OpenGL::GL glm::glm imgui simulator)
 
 if(SP_WEBGPU)

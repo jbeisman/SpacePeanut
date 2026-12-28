@@ -1,11 +1,11 @@
 #include "app.hh"
+#include "cpu_simulation.hh"
 #include <algorithm>
-#include <utility>
 #include <exception>
 #include <random>
 
-void AppState::startWorker() {
-	worker = std::make_unique<SimulationWorker>();
+void AppState::createSimulation() {
+	this->simulation = std::make_unique<CPUSimulation>();
 }
 
 void AppState::initializeSimulation() {
@@ -14,52 +14,37 @@ void AppState::initializeSimulation() {
 	this->used_seed = init_seed;
 	this->error_message.clear();
 	this->sim_initializing = true;
-	this->sim_generation = this->worker->initialize({this->rshift, this->nsteps, particles, this->ngrid, this->gmax,
+	this->simulation->initialize({this->rshift, this->nsteps, particles, this->ngrid, this->gmax,
 		{this->init_method, static_cast<std::uint32_t>(init_seed), this->zeldovich_noise}});
 }
 
 void AppState::pollSimulation() {
-	this->measuring_fft_plans = this->worker->measuring_fft_plans();
-	if (auto error = this->worker->take_error(); error && error->generation == this->sim_generation) {
-		this->handleSimulationError(error->message);
-		return;
-	}
-
-	this->worker->set_controls(!this->pause_state, this->evolution_speed, this->reverse_time);
-
 	try {
-		const std::optional<SimulationSnapshot> snapshot = this->worker->take_snapshot(this->sim_generation);
-		if (!snapshot) {
-			return;
-		}
-		if (this->sim_initialized) {
-			this->new_sim_frame = this->renderer->upload(*snapshot);
-		} else {
-			this->renderer->init(*snapshot);
-			this->new_sim_frame = true;
-			this->sim_initialized = true;
-			this->sim_initializing = false;
-			this->change_color_palette = true;
-		}
-		this->current_redshift = snapshot->redshift;
-		this->running_backward = snapshot->backward;
-		this->at_start = snapshot->at_start;
-		this->at_end = snapshot->at_end;
-		if (const std::optional<FrameTarget> target = this->renderer->map_frame_target()) {
-			this->worker->provide_frame_target(this->sim_generation, *target);
-		}
+		this->simulation->update({!this->pause_state, this->evolution_speed, this->reverse_time}, *this->renderer);
 	} catch (const std::exception &e) {
 		this->handleSimulationError(e.what());
+	}
+
+	const SimulationStatus status = this->simulation->status();
+	this->measuring_fft_plans = status.preparing;
+	this->current_redshift = status.redshift;
+	this->running_backward = status.backward;
+	this->at_start = status.at_start;
+	this->at_end = status.at_end;
+	if (status.initialized && !this->sim_initialized) {
+		this->sim_initialized = true;
+		this->sim_initializing = false;
+		this->change_color_palette = true;
 	}
 }
 
 void AppState::recordFrame() {
 	this->frame_rate.update(true);
-	const bool stepped = std::exchange(this->new_sim_frame, false);
-	if (!this->sim_initialized || this->pause_state || this->worker->finished()) {
+	const SimulationStatus status = this->simulation->status();
+	if (!this->sim_initialized || this->pause_state || status.finished) {
 		this->step_rate = {};
 	} else {
-		this->step_rate.update(stepped);
+		this->step_rate.update(status.new_frame);
 	}
 }
 
@@ -116,14 +101,14 @@ void AppState::resetSimulation() {
 	this->sim_initialized = false;
 	this->sim_initializing = false;
 	this->change_color_palette = true;
-	this->sim_generation = this->worker->reset();
+	this->simulation->reset();
 }
 
 void AppState::runSimulation(bool backward) {
 	this->pause_state = false;
 	this->execute_sim_init = true;
 	this->running_backward = backward;
-	this->worker->set_backward(backward);
+	this->simulation->set_backward(backward);
 }
 
 void AppState::changeColors() {

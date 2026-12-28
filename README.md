@@ -4,11 +4,9 @@ SpacePeanut is a toy cosmology simulator that runs in real time on a laptop. It 
 
 The simulation can run on the CPU, using OpenMP or TBB, or on the GPU, using WebGPU compute shaders. It is drawn with WebGPU through [Dawn](https://dawn.googlesource.com/dawn), with a Dear ImGui interface on top of SDL3.
 
-![A cube of particles collapsing from a smooth haze into a web of filaments and clusters over 13 billion years](media/evolution_light.avif)
+![A cube of particles collapsing from a smooth haze into a web of filaments and clusters over 13 billion years](media/evolution_light.avif "16,003,008 particles, 128³ grid, 36 Mpc/h grid length")
 
-*A box 36 Mpc/h wide (comoving), from redshift 50 to today.*
-
-![Six stages of the simulation, from a smooth cube at redshift 50 to a web of dark filaments with bright clusters today](media/evolution_stages.webp)
+![Six stages of the simulation, from a smooth cube at redshift 50 to a web of dark filaments with bright clusters today](media/evolution_stages.webp "32,768,000 particles, 256³ grid, 36 Mpc/h grid length")
 
 ## Features
 - CPU or GPU compute, chosen in the app

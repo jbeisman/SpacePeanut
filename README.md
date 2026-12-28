@@ -56,6 +56,4 @@ The particle-mesh method computes gravity on a grid instead of between pairs of 
 The universe expands according to a flat ΛCDM model with Ωm = 0.3158, ΩΛ = 0.6842 and H₀ = 70 km/s/Mpc. Distances are comoving, meaning they expand with the universe, so the box stays the same size while matter clumps inside it. The Zel'dovich initial conditions use a BBKS power spectrum with nₛ = 0.965 and σ₈ = 0.811.
 
 ## License
-[MIT](LICENSE)
-
-The fast Fourier transforms on the CPU use files from [ducc0](https://github.com/mreineck/ducc), included in [third_party/ducc0](third_party/ducc0) under the [3-clause BSD license](third_party/ducc0/LICENSE).
+[MIT](LICENSE), except for the bundled code in [third_party](third_party), which keeps its own licenses.

@@ -41,6 +41,8 @@ A WebGPU renderer is in development. To build with its dependency, [Dawn](https:
 ```
 The WebGPU renderer supports every display mode. Simulations still run on the CPU.
 
+WebGPU builds also include `webgpu_fft_test`, which compares the GPU FFT with FFTW at every grid size and prints timings. Pass grid sizes, such as `128 256`, to test only those.
+
 The build also measures FFTW plans for the current thread count and saves them in `build/<preset>/bin/`. If the app starts with a thread count that has no saved plans, it measures them once in the background. If the build step can't finish measuring, for example because the machine runs out of memory, it prints a warning and the build carries on. Pass `-DSP_GENERATE_FFT_WISDOM=OFF` to skip the FFTW plan build step.
 
 ## Screenshots

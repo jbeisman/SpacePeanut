@@ -1,19 +1,13 @@
 #include "webgpu_renderer.hh"
 #include "triad_mesh.hh"
+#include "webgpu_util.hh"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <exception>
-#include <filesystem>
-#include <fstream>
 #include <initializer_list>
 #include <iterator>
 #include <span>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <string_view>
 #include <utility>
 
 #include <SDL3/SDL.h>
@@ -57,32 +51,6 @@ glm::mat4 zero_to_one_depth(const glm::mat4 &projection) {
   return correction * projection;
 }
 
-std::string read_shader(const char *name) {
-  const char *base_path = SDL_GetBasePath();
-  if (!base_path) {
-    throw std::runtime_error(std::string("Could not locate shader directory: ") + SDL_GetError());
-  }
-  const std::filesystem::path path = std::filesystem::path(base_path) / "shaders" / name;
-  std::ifstream file(path);
-  if (!file.is_open()) {
-    throw std::runtime_error("Failed to open shader file: " + path.string());
-  }
-  std::stringstream buffer;
-  buffer << file.rdbuf();
-  return buffer.str();
-}
-
-wgpu::Buffer create_buffer(const WebGPUContext &context, const void *data, std::uint64_t size, wgpu::BufferUsage usage) {
-  wgpu::BufferDescriptor descriptor{};
-  descriptor.size = size;
-  descriptor.usage = usage | wgpu::BufferUsage::CopyDst;
-  wgpu::Buffer buffer = context.device.CreateBuffer(&descriptor);
-  if (data) {
-    context.queue.WriteBuffer(buffer, 0, data, size);
-  }
-  return buffer;
-}
-
 MappedBuffer create_mapped_buffer(const wgpu::Device &device, std::uint64_t size) {
   wgpu::BufferDescriptor descriptor{};
   descriptor.size = size;
@@ -116,21 +84,6 @@ wgpu::BindGroupLayoutEntry sampler_entry(std::uint32_t binding, wgpu::ShaderStag
   entry.visibility = visibility;
   entry.sampler.type = wgpu::SamplerBindingType::Filtering;
   return entry;
-}
-
-wgpu::BindGroupLayout create_layout(const wgpu::Device &device, std::span<const wgpu::BindGroupLayoutEntry> entries) {
-  wgpu::BindGroupLayoutDescriptor descriptor{};
-  descriptor.entryCount = entries.size();
-  descriptor.entries = entries.data();
-  return device.CreateBindGroupLayout(&descriptor);
-}
-
-wgpu::BindGroup create_group(const wgpu::Device &device, const wgpu::BindGroupLayout &layout, std::span<const wgpu::BindGroupEntry> entries) {
-  wgpu::BindGroupDescriptor descriptor{};
-  descriptor.layout = layout;
-  descriptor.entryCount = entries.size();
-  descriptor.entries = entries.data();
-  return device.CreateBindGroup(&descriptor);
 }
 
 struct PipelineOptions {
@@ -178,42 +131,6 @@ WebGPURenderer::WebGPURenderer(WebGPUContext &context)
       density_format(context.float32_filterable ? wgpu::TextureFormat::R32Float : wgpu::TextureFormat::R16Float),
       accum_format(context.float32_blendable ? wgpu::TextureFormat::RG32Float : wgpu::TextureFormat::RG16Float) {}
 
-void WebGPURenderer::check_errors(const char *out_of_memory_message, const std::function<void()> &work) {
-  const wgpu::Device &device = this->context.device;
-  device.PushErrorScope(wgpu::ErrorFilter::Validation);
-  device.PushErrorScope(wgpu::ErrorFilter::Internal);
-  device.PushErrorScope(wgpu::ErrorFilter::OutOfMemory);
-
-  std::exception_ptr failure;
-  try {
-    work();
-  } catch (...) {
-    failure = std::current_exception();
-  }
-
-  std::string error;
-  for (int i = 0; i < 3; ++i) {
-    this->context.instance.WaitAny(
-        device.PopErrorScope(
-            wgpu::CallbackMode::WaitAnyOnly,
-            [&](wgpu::PopErrorScopeStatus, wgpu::ErrorType type, wgpu::StringView message) {
-              if (type == wgpu::ErrorType::NoError || !error.empty()) {
-                return;
-              }
-              error = type == wgpu::ErrorType::OutOfMemory
-                          ? std::string(out_of_memory_message)
-                          : "WebGPU error: " + std::string(std::string_view(message));
-            }),
-        UINT64_MAX);
-  }
-  if (failure) {
-    std::rethrow_exception(failure);
-  }
-  if (!error.empty()) {
-    throw std::runtime_error(error);
-  }
-}
-
 void WebGPURenderer::init(const SimulationSnapshot &snapshot) {
   this->gpu = {};
   this->target_width = 0;
@@ -228,7 +145,7 @@ void WebGPURenderer::init(const SimulationSnapshot &snapshot) {
   this->reset_camera(snapshot.gridlen);
 
   WebGPUResources res;
-  this->check_errors("Not enough GPU memory for this many particles or this grid size.", [&] {
+  check_errors(this->context, "Not enough GPU memory for this many particles or this grid size.", [&] {
     this->create_buffers(res, snapshot);
     this->create_pipelines(res);
     const wgpu::CommandEncoder encoder = this->context.device.CreateCommandEncoder();
@@ -309,12 +226,7 @@ void WebGPURenderer::create_pipelines(WebGPUResources &res) {
   const wgpu::PipelineLayout sprite_layout = pipeline_layout({res.scene_layout, res.particles_layout});
   const wgpu::PipelineLayout tonemap_layout = pipeline_layout({res.scene_layout, res.accum_layout});
 
-  const std::string source = read_shader("webgpu.wgsl");
-  wgpu::ShaderSourceWGSL wgsl{};
-  wgsl.code = std::string_view(source);
-  wgpu::ShaderModuleDescriptor shader_descriptor{};
-  shader_descriptor.nextInChain = &wgsl;
-  const wgpu::ShaderModule shader = device.CreateShaderModule(&shader_descriptor);
+  const wgpu::ShaderModule shader = create_shader(device, "webgpu.wgsl");
   this->create_density_pass(res, shader);
 
   wgpu::VertexAttribute particle_attributes[2]{};
@@ -537,7 +449,7 @@ void WebGPURenderer::resize_targets(int width, int height) {
   if (width == this->target_width && height == this->target_height) {
     return;
   }
-  this->check_errors("Not enough GPU memory for a window this large.", [&] {
+  check_errors(this->context, "Not enough GPU memory for a window this large.", [&] {
     const wgpu::Device &device = this->context.device;
     this->gpu.depth_view = create_target(device, width, height, DEPTH_FORMAT, wgpu::TextureUsage::None);
     this->gpu.accum_view = create_target(device, width, height, this->accum_format, wgpu::TextureUsage::TextureBinding);

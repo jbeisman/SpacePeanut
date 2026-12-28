@@ -6,7 +6,6 @@
 
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <vector>
 
 struct MappedBuffer {
@@ -53,7 +52,6 @@ public:
   void display(int width, int height, const DisplaySettings &settings) override;
 
 private:
-  void check_errors(const char *out_of_memory_message, const std::function<void()> &work);
   void create_buffers(WebGPUResources &res, const SimulationSnapshot &snapshot);
   void create_pipelines(WebGPUResources &res);
   void create_density_pass(WebGPUResources &res, const wgpu::ShaderModule &shader);

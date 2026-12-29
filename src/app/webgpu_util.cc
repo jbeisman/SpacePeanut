@@ -5,6 +5,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -42,26 +43,27 @@ void check_errors(const WebGPUContext &context, const char *out_of_memory_messag
     failure = std::current_exception();
   }
 
-  std::string error;
+  const std::shared_ptr<std::string> error = IS_WEB ? context.late_error : std::make_shared<std::string>();
   for (int i = 0; i < 3; ++i) {
-    context.instance.WaitAny(
-        device.PopErrorScope(
-            wgpu::CallbackMode::WaitAnyOnly,
-            [&](wgpu::PopErrorScopeStatus, wgpu::ErrorType type, wgpu::StringView message) {
-              if (type == wgpu::ErrorType::NoError || !error.empty()) {
-                return;
-              }
-              error = type == wgpu::ErrorType::OutOfMemory
-                          ? std::string(out_of_memory_message)
-                          : "WebGPU error: " + std::string(std::string_view(message));
-            }),
-        UINT64_MAX);
+    const wgpu::Future popped = device.PopErrorScope(
+        IS_WEB ? wgpu::CallbackMode::AllowProcessEvents : wgpu::CallbackMode::WaitAnyOnly,
+        [error, out_of_memory_message](wgpu::PopErrorScopeStatus, wgpu::ErrorType type, wgpu::StringView message) {
+          if (type == wgpu::ErrorType::NoError || !error->empty()) {
+            return;
+          }
+          *error = type == wgpu::ErrorType::OutOfMemory
+                       ? std::string(out_of_memory_message)
+                       : "WebGPU error: " + std::string(std::string_view(message));
+        });
+    if (!IS_WEB) {
+      context.instance.WaitAny(popped, UINT64_MAX);
+    }
   }
   if (failure) {
     std::rethrow_exception(failure);
   }
-  if (!error.empty()) {
-    throw std::runtime_error(error);
+  if (!IS_WEB && !error->empty()) {
+    throw std::runtime_error(*error);
   }
 }
 
@@ -91,6 +93,7 @@ wgpu::Limits choose_limits(const wgpu::Adapter &adapter, WebGPUContext &context)
   context.limits = supported;
 
   context.memory_bytes = 0;
+#ifndef __EMSCRIPTEN__
   if (adapter.HasFeature(wgpu::FeatureName::AdapterPropertiesMemoryHeaps)) {
     wgpu::AdapterPropertiesMemoryHeaps heaps{};
     wgpu::AdapterInfo info{};
@@ -104,6 +107,7 @@ wgpu::Limits choose_limits(const wgpu::Adapter &adapter, WebGPUContext &context)
       }
     }
   }
+#endif
   return required;
 }
 

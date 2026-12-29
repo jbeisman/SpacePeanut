@@ -4,6 +4,12 @@
 
 #include "app.hh"
 
+#include <SDL3/SDL_main.h>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 SDL_AppResult SDL_AppInit(void **appstate, int, char **) {
   *appstate = new AppState;
   auto *app = static_cast<AppState *>(*appstate);
@@ -18,7 +24,6 @@ SDL_AppResult SDL_AppInit(void **appstate, int, char **) {
   if (!app->backend->create_window("SpacePeanut", 1280, 800)) {
     return SDL_APP_FAILURE;
   }
-  app->renderer = app->backend->create_renderer();
 
   SDL_Window *window = app->backend->window();
   SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED,
@@ -50,13 +55,6 @@ SDL_AppResult SDL_AppInit(void **appstate, int, char **) {
                   // makes this unnecessary. We leave both here for
                   // documentation purpose)
 
-  // Setup Platform/Renderer backends
-  if (!app->backend->init_imgui()) {
-    return SDL_APP_FAILURE;
-  }
-
-  app->createSimulation();
-
   return SDL_APP_CONTINUE;
 }
 
@@ -64,11 +62,13 @@ SDL_AppResult SDL_AppInit(void **appstate, int, char **) {
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *ev) {
   auto *app = static_cast<AppState *>(appstate);
 
-  ImGui_ImplSDL3_ProcessEvent(ev);
+  if (app->renderer) {
+    ImGui_ImplSDL3_ProcessEvent(ev);
+  }
 
   // Quit if escape key pressed, window is closed, or termination signal is
   // received
-  if ((ev->type == SDL_EVENT_KEY_DOWN && ev->key.key == SDLK_ESCAPE &&
+  if ((!IS_WEB && ev->type == SDL_EVENT_KEY_DOWN && ev->key.key == SDLK_ESCAPE &&
        !ImGui::GetIO().WantCaptureKeyboard) ||
       (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
        ev->window.windowID == SDL_GetWindowID(app->backend->window())) ||
@@ -76,6 +76,10 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *ev) {
 
     // Stop and exit
     return SDL_APP_SUCCESS;
+  }
+
+  if (!app->renderer) {
+    return SDL_APP_CONTINUE;
   }
 
   ImGuiIO &io = ImGui::GetIO();
@@ -129,12 +133,26 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *ev) {
 SDL_AppResult SDL_AppIterate(void *appstate) {
   auto *app = static_cast<AppState *>(appstate);
 
-  if (SDL_GetWindowFlags(app->backend->window()) & SDL_WINDOW_MINIMIZED) {
+  if (!IS_WEB && (SDL_GetWindowFlags(app->backend->window()) & SDL_WINDOW_MINIMIZED)) {
     SDL_Delay(10);
   }
 
-  if (app->backend->device_lost() && !app->recoverGraphics()) {
-    return SDL_APP_FAILURE;
+  if (app->renderer && app->backend->device_lost()) {
+    app->recoverGraphics();
+  }
+  if (!app->renderer) {
+    const WebGPUBackend::DeviceState state = app->backend->poll_device();
+    if (state == WebGPUBackend::DeviceState::Pending) {
+      return SDL_APP_CONTINUE;
+    }
+    if (state == WebGPUBackend::DeviceState::Failed || !app->backend->init_imgui()) {
+      return SDL_APP_FAILURE;
+    }
+    app->renderer = app->backend->create_renderer();
+    app->createSimulation();
+#ifdef __EMSCRIPTEN__
+    emscripten_run_script("hideMessage()");
+#endif
   }
 
   // Start the Dear ImGui frame
@@ -182,4 +200,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult) {
     ImGui::DestroyContext();
   }
   delete app;
+#ifdef __EMSCRIPTEN__
+  emscripten_run_script("showFailure()");
+#endif
 }

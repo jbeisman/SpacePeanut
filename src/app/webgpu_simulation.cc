@@ -81,6 +81,8 @@ void WebGPUSimulation::reset() {
   this->uploaded = 0;
   this->run.reset();
   this->costs = {};
+  this->finished_work = std::make_shared<std::vector<FinishedWork>>();
+  this->context.late_error = std::make_shared<std::string>();
   this->pending_backward.reset();
   this->error.clear();
   this->current = {};
@@ -96,6 +98,9 @@ void WebGPUSimulation::update(const SimulationControls &controls, WebGPURenderer
   this->current.new_frame = false;
   if (!this->error.empty()) {
     throw std::runtime_error(std::exchange(this->error, {}));
+  }
+  if (!this->context.late_error->empty()) {
+    throw std::runtime_error(std::exchange(*this->context.late_error, {}));
   }
   if (std::optional<ParticleSet> generated = this->generator.take()) {
     this->particles = std::move(*generated);
@@ -201,6 +206,9 @@ void WebGPUSimulation::record(const wgpu::CommandEncoder &encoder, const Piece &
     this->run->physics.clear_mass(encoder);
   }
 
+  if (!this->context.has_timestamps) {
+    this->recorded_costs.push_back(piece.cost);
+  }
   const std::optional<wgpu::PassTimestampWrites> times = this->timer.time_pass(piece.cost);
   wgpu::ComputePassDescriptor descriptor{};
   descriptor.timestampWrites = times ? &*times : nullptr;
@@ -228,8 +236,16 @@ void WebGPUSimulation::submit(wgpu::CommandEncoder &encoder) {
   encoder = nullptr;
   this->context.queue.Submit(1, &commands);
   ++*this->submits_in_flight;
-  this->context.queue.OnSubmittedWorkDone(wgpu::CallbackMode::AllowProcessEvents,
-                                          [in_flight = this->submits_in_flight](wgpu::QueueWorkDoneStatus, wgpu::StringView) { --*in_flight; });
+  this->context.queue.OnSubmittedWorkDone(
+      WORK_DONE_MODE,
+      [in_flight = this->submits_in_flight, clock = this->context.work_clock, finished = this->finished_work,
+       costs = std::exchange(this->recorded_costs, {}), submitted = WorkClock::now()](wgpu::QueueWorkDoneStatus, wgpu::StringView) {
+        --*in_flight;
+        const double milliseconds = clock->finish(submitted);
+        if (!costs.empty()) {
+          finished->push_back({costs, milliseconds});
+        }
+      });
 }
 
 void WebGPUSimulation::show_frame(WebGPURenderer &renderer) {
@@ -250,11 +266,25 @@ void WebGPUSimulation::show_frame(WebGPURenderer &renderer) {
 void WebGPUSimulation::update_costs() {
   for (const std::vector<PassTime> &frame : this->timer.collect()) {
     for (const PassTime &pass : frame) {
-      std::optional<double> &cost = this->costs[pass.tag];
-      const double previous = cost.value_or(pass.milliseconds());
-      cost = previous + COST_SMOOTHING * (pass.milliseconds() - previous);
+      this->update_cost(pass.tag, pass.milliseconds());
     }
   }
+  for (const FinishedWork &work : std::exchange(*this->finished_work, {})) {
+    double expected = 0.0;
+    for (const std::uint32_t index : work.costs) {
+      expected += this->costs[index].value_or(work.milliseconds);
+    }
+    const double scale = expected > 0.0 ? work.milliseconds / expected : 1.0;
+    for (const std::uint32_t index : work.costs) {
+      this->update_cost(index, this->costs[index].value_or(work.milliseconds) * scale);
+    }
+  }
+}
+
+void WebGPUSimulation::update_cost(std::uint32_t index, double milliseconds) {
+  std::optional<double> &cost = this->costs[index];
+  const double previous = cost.value_or(milliseconds);
+  cost = previous + COST_SMOOTHING * (milliseconds - previous);
 }
 
 double WebGPUSimulation::frame_budget() const {

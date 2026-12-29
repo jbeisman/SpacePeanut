@@ -36,12 +36,15 @@ public:
 
 private:
   struct Job {
+    ParticleRequest request;
+    int frames_to_wait{2};
     std::thread thread;
     std::atomic<bool> cancelled{false};
     std::atomic<bool> done{false};
     ParticleSet particles;
     std::string error;
   };
+  void generate(Job &job);
   void join_cancelled(bool wait);
 
   std::timed_mutex generation_mutex;

@@ -12,6 +12,8 @@ class WebGPURenderer;
 
 class WebGPUBackend {
 public:
+  enum class DeviceState { Pending, Ready, Failed };
+
   WebGPUBackend() = default;
   ~WebGPUBackend();
   WebGPUBackend(const WebGPUBackend &) = delete;
@@ -29,14 +31,17 @@ public:
   void draw_imgui();
   void end_frame();
 
+  DeviceState poll_device();
   bool device_lost() const { return lost; }
-  bool recover_device();
+  void recover_device();
   SDL_Window *window() const { return window_ptr; }
 
 private:
   double refresh_ms() const;
   bool create_surface();
-  bool create_device();
+  void request_device();
+  void create_device();
+  void measure_refresh();
   bool choose_surface_format();
   void configure_surface(int width, int height);
   bool acquire_frame(int width, int height);
@@ -53,6 +58,11 @@ private:
   int surface_width{0};
   int surface_height{0};
   bool lost{false};
+  DeviceState device_state{DeviceState::Pending};
+  std::shared_ptr<double> draw_ms{std::make_shared<double>(0.0)};
+  WorkClock::Time refresh_started;
+  int refresh_frames{0};
+  double measured_refresh_ms{1000.0 / 60.0};
 
   bool imgui_platform_ready{false};
   bool imgui_renderer_ready{false};

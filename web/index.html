@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpacePeanut</title>
+<meta name="description" content="A toy cosmology simulator that runs on your GPU in the browser.">
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #ddd; font: 16px/1.5 system-ui, sans-serif; }
+  #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+  #message { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 2rem; text-align: center; background: #000; }
+  #message[hidden] { display: none; }
+  #message p { max-width: 34rem; margin: 0; }
+  footer { position: fixed; right: 0.75rem; bottom: 0.5rem; font-size: 12px; }
+  a { color: #9ab; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1"></canvas>
+<div id="message" role="status"><p>Loading SpacePeanut…</p></div>
+<footer><a href="https://github.com/jbeisman/SpacePeanut">Source</a> · <a href="licenses.txt">Licenses</a></footer>
+<script>
+  const message = document.getElementById('message');
+  let failed = false;
+
+  function showMessage(text) {
+    message.firstElementChild.textContent = text;
+    message.hidden = false;
+  }
+
+  function showFailure(text) {
+    if (failed) return;
+    failed = true;
+    showMessage(text || 'SpacePeanut stopped because of a graphics or memory problem. Reload the page to try again.');
+  }
+
+  function hideMessage() {
+    if (!failed) message.hidden = true;
+  }
+
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    onAbort: () => showFailure(),
+  };
+
+  async function start() {
+    if (!window.isSecureContext) {
+      showFailure('SpacePeanut needs a secure (https) page to use your GPU.');
+      return;
+    }
+    const adapter = navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null);
+    if (!adapter) {
+      showFailure('SpacePeanut needs WebGPU, which this browser or graphics card does not provide. Try a current version of Chrome, Edge or Safari.');
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'spacepeanut.js';
+    script.onerror = () => showFailure('SpacePeanut could not be downloaded. Check your connection and reload the page.');
+    document.body.append(script);
+  }
+
+  start();
+</script>
+</body>
+</html>

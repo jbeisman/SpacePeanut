@@ -21,6 +21,8 @@ inline int worker_count() {
   return std::max(1, omp_get_max_threads());
 #elif defined(USE_TBB)
   return std::max(1, tbb::this_task_arena::max_concurrency());
+#else
+  return 1;
 #endif
 }
 
@@ -39,6 +41,8 @@ template <typename F> void parallel_for_chunks(const std::size_t n, F &&fn) {
                     [&fn](const tbb::blocked_range<std::size_t> &r) {
                       fn(r.begin(), r.end());
                     });
+#else
+  fn(std::size_t{0}, n);
 #endif
 }
 
@@ -51,6 +55,10 @@ template <typename F> void parallel_for_index(const int n, F &&fn) {
 #elif defined(USE_TBB)
   if (n <= 0) return;
   tbb::parallel_for(0, n, [&fn](int c) { fn(c); });
+#else
+  for (int c = 0; c < n; ++c) {
+    fn(c);
+  }
 #endif
 }
 

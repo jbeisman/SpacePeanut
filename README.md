@@ -8,6 +8,8 @@ The simulation can run on the CPU, using OpenMP or TBB, or on the GPU, using Web
 
 ![Six stages of the simulation, from a smooth cube at redshift 50 to a web of dark filaments with bright clusters today](media/evolution_stages.webp "32,768,000 particles, 256³ grid, 36 Mpc/h grid length")
 
+**[Run it in your browser](https://jbeisman.github.io/SpacePeanut/)**, with nothing to install. It needs a browser with WebGPU, such as a current version of Chrome, Edge or Safari.
+
 ## Features
 - CPU or GPU compute, chosen in the app
 - Zel'dovich or uniform random initial conditions, reproducible from a seed
@@ -38,6 +40,16 @@ The first build needs network access and takes a while, because it downloads and
 | `rel-tbb` | Release | TBB |
 | `dbg-omp` | Debug | OpenMP |
 | `dbg-tbb` | Debug | TBB |
+
+## Browser version
+The browser version only has GPU compute. Browsers do not report how much GPU memory there is, so the controls show how much a simulation needs, but cannot warn you if it will not fit. The page pauses briefly while it creates the starting particles.
+
+To build it, install [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 7.0.5 and Ninja, and set `EMSDK` to the emsdk folder. Then:
+```
+cmake --workflow --preset web
+python3 -m http.server --directory build/web/site
+```
+Open http://localhost:8000 to run it. Every push to `main` publishes the page through [GitHub Pages](.github/workflows/pages.yml).
 
 ## Using it
 Press the play button to create a universe and run it, or INITIALIZE to look at the starting state first. Drag to rotate the view, scroll to zoom, and press Escape to quit. To change the inputs of an existing simulation, press RESET and start again.

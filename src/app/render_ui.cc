@@ -28,8 +28,10 @@ void renderUI(AppState* app) {
 
       const GPUMemoryLimits gpu_limits = app->backend->gpu_memory_limits();
       int compute = app->gpu_compute ? 1 : 0;
-      if (ImGui::Combo("Compute", &compute, "CPU\0GPU\0")) app->gpu_compute = compute == 1;
-      ImGui::SetItemTooltip("Where the simulation runs. Applied when you initialize.");
+      if (!IS_WEB) {
+        if (ImGui::Combo("Compute", &compute, "CPU\0GPU\0")) app->gpu_compute = compute == 1;
+        ImGui::SetItemTooltip("Where the simulation runs. Applied when you initialize.");
+      }
 
       if (ImGui::Combo("Initial conditions", &app->init_selector, init_items, IM_ARRAYSIZE(init_items))) {
         app->init_method = init_values[app->init_selector];
@@ -82,7 +84,7 @@ void renderUI(AppState* app) {
       const int max_count = app->gpu_compute ? max_gpu_particle_count(gpu_limits, budget, app->ngrid)
                                              : max_particle_count(budget, app->ngrid);
       int &requested = app->init_method == InitMethod::Zeldovich ? app->nbods_lattice : app->nbods;
-      if (requested < 1) requested = 4096000;
+      if (requested < 1) requested = AppState::DEFAULT_PARTICLES;
       if (max_count > 0 && particle_count(requested, InitMethod::Zeldovich) > max_count) {
         requested = max_count;
       }
@@ -213,11 +215,13 @@ void renderUI(AppState* app) {
       }
       ImGui::SameLine();
       if (button("RESET", has_sim, "Clear the simulation")) app->resetSimulation();
-      ImGui::SameLine();
-      if (button("QUIT", true, nullptr)) {
-        SDL_Event sdl_quit;
-        sdl_quit.type = SDL_EVENT_QUIT;
-        SDL_PushEvent(&sdl_quit);
+      if (!IS_WEB) {
+        ImGui::SameLine();
+        if (button("QUIT", true, nullptr)) {
+          SDL_Event sdl_quit;
+          sdl_quit.type = SDL_EVENT_QUIT;
+          SDL_PushEvent(&sdl_quit);
+        }
       }
       ImGui::Spacing();
 
@@ -259,6 +263,16 @@ void renderUI(AppState* app) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Error: %s", app->error_message.c_str());
         ImGui::PopTextWrapPos();
+      }
+      static std::string shown_error;
+      static int frames_to_scroll = 0;
+      if (shown_error != app->error_message) {
+        shown_error = app->error_message;
+        frames_to_scroll = 2;
+      }
+      if (frames_to_scroll > 0) {
+        --frames_to_scroll;
+        ImGui::SetScrollHereY(1.0f);
       }
 
   ImGui::End();

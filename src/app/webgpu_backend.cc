@@ -4,6 +4,7 @@
 #include "webgpu_util.hh"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <span>
@@ -17,6 +18,10 @@
 
 namespace {
 constexpr Uint32 SKIPPED_FRAME_DELAY_MS = 5;
+constexpr Uint32 DEVICE_POLL_DELAY_MS = 1;
+constexpr int REFRESH_SAMPLE_FRAMES = 16;
+constexpr double MIN_REFRESH_MS = 1000.0 / 240.0;
+constexpr double DRAW_COST_SMOOTHING = 0.2;
 
 void log_message(const char *kind, wgpu::StringView message) {
   static std::mutex mutex;
@@ -83,7 +88,7 @@ bool WebGPUBackend::create_window(const char *title, int width, int height) {
 
   const wgpu::InstanceFeatureName features[] = {wgpu::InstanceFeatureName::TimedWaitAny};
   wgpu::InstanceDescriptor descriptor{};
-  descriptor.requiredFeatureCount = std::size(features);
+  descriptor.requiredFeatureCount = IS_WEB ? 0 : std::size(features);
   descriptor.requiredFeatures = features;
   this->context.instance = wgpu::CreateInstance(&descriptor);
   if (!this->context.instance) {
@@ -91,19 +96,29 @@ bool WebGPUBackend::create_window(const char *title, int width, int height) {
     return false;
   }
 
-  return this->create_surface() && this->create_device();
+  if (!this->create_surface()) {
+    return false;
+  }
+  this->request_device();
+  return true;
 }
 
 bool WebGPUBackend::create_surface() {
-  const char *driver_name = SDL_GetCurrentVideoDriver();
-  const std::string_view driver = driver_name ? driver_name : "";
+  [[maybe_unused]] const char *driver_name = SDL_GetCurrentVideoDriver();
+  [[maybe_unused]] const std::string_view driver = driver_name ? driver_name : "";
   const SDL_PropertiesID properties = SDL_GetWindowProperties(this->window_ptr);
 
+  wgpu::SurfaceDescriptor descriptor{};
+#ifdef __EMSCRIPTEN__
+  wgpu::EmscriptenSurfaceSourceCanvasHTMLSelector canvas{};
+  if (const char *selector = SDL_GetStringProperty(properties, SDL_PROP_WINDOW_EMSCRIPTEN_CANVAS_ID_STRING, nullptr)) {
+    canvas.selector = selector;
+    descriptor.nextInChain = &canvas;
+  }
+#else
   wgpu::SurfaceSourceMetalLayer metal{};
   wgpu::SurfaceSourceXlibWindow x11{};
   wgpu::SurfaceSourceWaylandSurface wayland{};
-  wgpu::SurfaceDescriptor descriptor{};
-
   if (driver == "cocoa") {
     if (!this->metal_view) {
       this->metal_view = SDL_Metal_CreateView(this->window_ptr);
@@ -123,6 +138,7 @@ bool WebGPUBackend::create_surface() {
     SDL_Log("Error: the WebGPU renderer does not support the \"%s\" video driver", driver_name ? driver_name : "unknown");
     return false;
   }
+#endif
 
   if (!descriptor.nextInChain) {
     SDL_Log("Error: could not get the native window for WebGPU: %s", SDL_GetError());
@@ -136,7 +152,8 @@ bool WebGPUBackend::create_surface() {
   return true;
 }
 
-bool WebGPUBackend::create_device() {
+void WebGPUBackend::request_device() {
+  this->device_state = DeviceState::Pending;
   this->adapter = nullptr;
   this->context.device = nullptr;
   this->context.queue = nullptr;
@@ -144,21 +161,20 @@ bool WebGPUBackend::create_device() {
   wgpu::RequestAdapterOptions options{};
   options.compatibleSurface = this->surface;
   options.powerPreference = wgpu::PowerPreference::HighPerformance;
-  this->context.instance.WaitAny(
-      this->context.instance.RequestAdapter(
-          &options, wgpu::CallbackMode::WaitAnyOnly,
-          [this](wgpu::RequestAdapterStatus status, wgpu::Adapter result, wgpu::StringView message) {
-            if (status == wgpu::RequestAdapterStatus::Success) {
-              this->adapter = std::move(result);
-            } else {
-              log_message("Error: could not find a WebGPU adapter", message);
-            }
-          }),
-      UINT64_MAX);
-  if (!this->adapter) {
-    return false;
-  }
+  this->context.instance.RequestAdapter(
+      &options, wgpu::CallbackMode::AllowProcessEvents,
+      [this](wgpu::RequestAdapterStatus status, wgpu::Adapter result, wgpu::StringView message) {
+        if (status == wgpu::RequestAdapterStatus::Success) {
+          this->adapter = std::move(result);
+          this->create_device();
+        } else {
+          log_message("Error: could not find a WebGPU adapter", message);
+          this->device_state = DeviceState::Failed;
+        }
+      });
+}
 
+void WebGPUBackend::create_device() {
   const std::vector<wgpu::FeatureName> features = choose_features(this->adapter, this->context);
   const wgpu::Limits required = choose_limits(this->adapter, this->context);
 
@@ -178,25 +194,31 @@ bool WebGPUBackend::create_device() {
       [](const wgpu::Device &, wgpu::ErrorType type, wgpu::StringView message) {
         log_message(error_name(type), message);
       });
-  this->context.instance.WaitAny(
-      this->adapter.RequestDevice(
-          &descriptor, wgpu::CallbackMode::WaitAnyOnly,
-          [this](wgpu::RequestDeviceStatus status, wgpu::Device result, wgpu::StringView message) {
-            if (status == wgpu::RequestDeviceStatus::Success) {
-              this->context.device = std::move(result);
-            } else {
-              log_message("Error: could not create a WebGPU device", message);
-            }
-          }),
-      UINT64_MAX);
-  if (!this->context.device) {
-    return false;
+  this->adapter.RequestDevice(
+      &descriptor, wgpu::CallbackMode::AllowProcessEvents,
+      [this](wgpu::RequestDeviceStatus status, wgpu::Device result, wgpu::StringView message) {
+        if (status != wgpu::RequestDeviceStatus::Success) {
+          log_message("Error: could not create a WebGPU device", message);
+          this->device_state = DeviceState::Failed;
+          return;
+        }
+        this->context.device = std::move(result);
+        this->context.queue = this->context.device.GetQueue();
+        this->lost = false;
+        this->surface_width = 0;
+        this->surface_height = 0;
+        this->device_state = this->choose_surface_format() ? DeviceState::Ready : DeviceState::Failed;
+      });
+}
+
+WebGPUBackend::DeviceState WebGPUBackend::poll_device() {
+  if (this->device_state == DeviceState::Pending) {
+    this->context.instance.ProcessEvents();
+    if (!IS_WEB && this->device_state == DeviceState::Pending) {
+      SDL_Delay(DEVICE_POLL_DELAY_MS);
+    }
   }
-  this->context.queue = this->context.device.GetQueue();
-  this->lost = false;
-  this->surface_width = 0;
-  this->surface_height = 0;
-  return this->choose_surface_format();
+  return this->device_state;
 }
 
 bool WebGPUBackend::choose_surface_format() {
@@ -244,7 +266,7 @@ void WebGPUBackend::configure_surface(int width, int height) {
 }
 
 bool WebGPUBackend::init_imgui() {
-  this->imgui_platform_ready = ImGui_ImplSDL3_InitForOther(this->window_ptr);
+  this->imgui_platform_ready = this->imgui_platform_ready || ImGui_ImplSDL3_InitForOther(this->window_ptr);
   if (!this->imgui_platform_ready || !this->init_imgui_renderer()) {
     SDL_Log("Error: could not initialize the ImGui WebGPU backend");
     return false;
@@ -275,11 +297,11 @@ void WebGPUBackend::shutdown_imgui() {
   }
 }
 
-bool WebGPUBackend::recover_device() {
+void WebGPUBackend::recover_device() {
   this->context.encoder = nullptr;
   this->context.frame_view = nullptr;
   this->shutdown_imgui_renderer();
-  return this->create_device() && this->init_imgui_renderer();
+  this->request_device();
 }
 
 std::unique_ptr<WebGPURenderer> WebGPUBackend::create_renderer() {
@@ -334,14 +356,33 @@ bool WebGPUBackend::acquire_frame(int width, int height) {
 }
 
 double WebGPUBackend::refresh_ms() const {
+  if (IS_WEB) {
+    return this->measured_refresh_ms;
+  }
   const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(this->window_ptr));
   return 1000.0 / (mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0f);
+}
+
+void WebGPUBackend::measure_refresh() {
+  const WorkClock::Time now = WorkClock::now();
+  if (this->refresh_frames == REFRESH_SAMPLE_FRAMES) {
+    const std::chrono::duration<double, std::milli> span = now - this->refresh_started;
+    this->measured_refresh_ms = std::clamp(span.count() / REFRESH_SAMPLE_FRAMES, MIN_REFRESH_MS, this->measured_refresh_ms);
+    this->refresh_frames = 0;
+  }
+  if (this->refresh_frames++ == 0) {
+    this->refresh_started = now;
+  }
 }
 
 void WebGPUBackend::begin_frame(int width, int height, const glm::vec4 &clear_color) {
   this->context.instance.ProcessEvents();
   this->context.pixel_density = SDL_GetWindowPixelDensity(this->window_ptr);
+  this->measure_refresh();
   this->context.refresh_ms = this->refresh_ms();
+  if (!this->context.has_timestamps) {
+    this->context.draw_cost.other_ms = *this->draw_ms;
+  }
   if (!this->acquire_frame(width, height)) {
     return;
   }
@@ -365,12 +406,23 @@ void WebGPUBackend::draw_imgui() {
 
 void WebGPUBackend::end_frame() {
   if (!this->context.encoder) {
-    SDL_Delay(SKIPPED_FRAME_DELAY_MS);
+    if (!IS_WEB) {
+      SDL_Delay(SKIPPED_FRAME_DELAY_MS);
+    }
     return;
   }
   const wgpu::CommandBuffer commands = this->context.encoder.Finish();
   this->context.encoder = nullptr;
   this->context.queue.Submit(1, &commands);
+  if (!this->context.has_timestamps) {
+    this->context.queue.OnSubmittedWorkDone(
+        WORK_DONE_MODE,
+        [clock = this->context.work_clock, draw_ms = this->draw_ms, submitted = WorkClock::now()](wgpu::QueueWorkDoneStatus, wgpu::StringView) {
+          *draw_ms += DRAW_COST_SMOOTHING * (clock->finish(submitted) - *draw_ms);
+        });
+  }
+#ifndef __EMSCRIPTEN__
   this->surface.Present();
+#endif
   this->context.frame_view = nullptr;
 }

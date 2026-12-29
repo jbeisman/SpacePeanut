@@ -67,6 +67,20 @@
         "USE_OPENMP": "OFF",
         "USE_TBB": "ON"
       }
+    },
+    {
+      "name": "web",
+      "displayName": "Browser build",
+      "description": "Configures the single-threaded browser version. Needs the EMSDK environment variable.",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_FLAGS_INIT": "-ffast-math",
+        "USE_OPENMP": "OFF",
+        "USE_TBB": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -89,6 +103,11 @@
       "name": "dbg-tbb-build",
       "displayName": "build Debug-tbb",
       "configurePreset": "dbg-tbb"
+    },
+    {
+      "name": "web-build",
+      "displayName": "build web",
+      "configurePreset": "web"
     }
   ],
   "workflowPresets": [
@@ -149,6 +168,21 @@
         {
           "type": "build",
           "name": "dbg-tbb-build"
+        }
+      ]
+    },
+    {
+      "name": "web",
+      "displayName": "build web",
+      "description": "Configures and builds the browser version.",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "web"
+        },
+        {
+          "type": "build",
+          "name": "web-build"
         }
       ]
     }

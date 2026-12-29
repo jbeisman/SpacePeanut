@@ -1,8 +1,13 @@
 #include "gpu_memory.hh"
 #include "initial_conditions.hh"
+#include "platform.hh"
 
 #include <algorithm>
 #include <cstdio>
+
+namespace {
+const std::string CPU_HINT = IS_WEB ? "." : " or CPU compute.";
+}
 
 std::string gigabytes(std::uint64_t bytes) {
   char text[32];
@@ -35,15 +40,15 @@ std::string gpu_memory_problem(const GPUMemoryLimits &limits, std::size_t system
   const std::uint64_t particle_buffer = gpu_vector_bytes(static_cast<std::uint64_t>(std::max(particles, 0)));
   if (grid_buffer > limits.buffer_bytes) {
     return "This grid needs a " + gigabytes(grid_buffer) + " GPU buffer, but this GPU allows at most " +
-           gigabytes(limits.buffer_bytes) + ". Use a smaller grid or CPU compute.";
+           gigabytes(limits.buffer_bytes) + ". Use a smaller grid" + CPU_HINT;
   }
   if (particle_buffer > limits.buffer_bytes) {
     return "This many particles need a " + gigabytes(particle_buffer) + " GPU buffer, but this GPU allows at most " +
-           gigabytes(limits.buffer_bytes) + ". Use fewer particles or CPU compute.";
+           gigabytes(limits.buffer_bytes) + ". Use fewer particles" + CPU_HINT;
   }
   if (needed > limits.total_bytes) {
     return "This needs about " + gigabytes(needed) + " of GPU memory, but the limit on this GPU is " +
-           gigabytes(limits.total_bytes) + ". Use fewer particles, a smaller grid or CPU compute.";
+           gigabytes(limits.total_bytes) + ". Use fewer particles or a smaller grid" + CPU_HINT;
   }
   if (const std::size_t generation = estimate_generation_bytes(particles); generation > system_budget) {
     return "Creating the particles needs about " + gigabytes(generation) + " of memory, but the limit on this machine is " +

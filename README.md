@@ -2,29 +2,31 @@
 
 SpacePeanut is a toy cosmology simulator that runs in real time on a laptop. It follows millions of particles as gravity pulls a nearly uniform early universe into the filaments, clusters and voids of the cosmic web, from redshift 50 to today.
 
-The simulation can run on the CPU, using OpenMP or TBB, or on the GPU, using WebGPU compute shaders. It is drawn with WebGPU through [Dawn](https://dawn.googlesource.com/dawn), with a Dear ImGui interface on top of SDL3.
+### [▶ Run it in your browser](https://jbeisman.github.io/SpacePeanut/)
+
+The browser version needs nothing installed, just a browser with WebGPU, such as a current version of Chrome, Edge or Safari. You can also [build the desktop version](#build-the-desktop-version), which adds CPU compute.
 
 ![A cube of particles collapsing from a smooth haze into a web of filaments and clusters over 13 billion years](media/evolution_light.avif "16,003,008 particles, 128³ grid, 36 Mpc/h grid length")
 
 ![Six stages of the simulation, from a smooth cube at redshift 50 to a web of dark filaments with bright clusters today](media/evolution_stages.webp "32,768,000 particles, 256³ grid, 36 Mpc/h grid length")
 
-**[Run it in your browser](https://jbeisman.github.io/SpacePeanut/)**, with nothing to install. It needs a browser with WebGPU, such as a current version of Chrome, Edge or Safari.
+The simulation can run on the CPU, using OpenMP or TBB, or on the GPU, using WebGPU compute shaders. It is drawn with WebGPU, through [Dawn](https://dawn.googlesource.com/dawn) on the desktop, with a Dear ImGui interface on top of SDL3.
 
 ## Features
-- CPU or GPU compute, chosen in the app
+- CPU compute (desktop only) or GPU compute
 - Zel'dovich or uniform random initial conditions, reproducible from a seed
 - Forward and backward playback
 - Glow rendering with soft particles and adjustable exposure
 - Particles colored by local density, with five color palettes and an optional log scale
 - Grids from 32³ to 512³, with particle counts limited by available memory
 
-## Requirements
+## Desktop requirements
 - macOS or Linux
 - Git, CMake 3.25 or newer, and a C++20 compiler
 - macOS: [Homebrew](https://brew.sh), which the build uses to install `libomp` and `pkgconf`
 - Linux: a working Vulkan driver, and the [packages SDL needs](https://github.com/libsdl-org/SDL/blob/main/docs/README-linux.md) to build with X11 or Wayland support
 
-## Quick start
+## Build the desktop version
 ```
 git clone https://github.com/jbeisman/SpacePeanut.git
 cd SpacePeanut
